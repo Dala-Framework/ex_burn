@@ -479,13 +479,15 @@ defmodule ExBurn.Model do
   Uses compressed Erlang term format.
   """
   @spec serialize_params(t()) :: binary()
-  def serialize_params(%__MODULE__{params: params}), do: ExBurn.Model.Persistence.serialize_params(params)
+  def serialize_params(%__MODULE__{params: params}),
+    do: ExBurn.Model.Persistence.serialize_params(params)
 
   @doc """
   Deserializes parameters from a binary.
   """
   @spec deserialize_params(binary()) :: {:ok, map()} | {:error, String.t()}
-  def deserialize_params(binary) when is_binary(binary), do: ExBurn.Model.Persistence.deserialize_params(binary)
+  def deserialize_params(binary) when is_binary(binary),
+    do: ExBurn.Model.Persistence.deserialize_params(binary)
 
   @doc """
   Quantizes model parameters to a lower precision type.
@@ -704,7 +706,8 @@ defmodule ExBurn.Model do
       ExBurn.Model.export(model, "/tmp/model.json", format: :json)
   """
   @spec export(t(), Path.t(), keyword()) :: :ok | {:error, String.t()}
-  def export(%__MODULE__{params: params}, path, opts \\ []), do: ExBurn.Model.Persistence.export(params, path, opts)
+  def export(%__MODULE__{params: params}, path, opts \\ []),
+    do: ExBurn.Model.Persistence.export(params, path, opts)
 
   @doc """
   Imports model parameters from a file saved with `export/2`.
@@ -1004,7 +1007,6 @@ defmodule ExBurn.Model do
   end
 
   # ── JSON Import Helpers ───────────────────
-
 
   defp format_param_count(count) when count > 1_000_000 do
     "#{:erlang.float_to_binary(count / 1_000_000, decimals: 2)}M"

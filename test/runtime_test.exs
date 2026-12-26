@@ -61,8 +61,11 @@ defmodule ExBurn.RuntimeTest do
     end
 
     test "preserves operation context for adapter failures" do
-      assert {:error, %ExBurn.Error{op: :add_tensor, reason: "boom"}} =
+      assert {:error, %ExBurn.Error{op: :add_tensor, reason: "boom", details: details}} =
                ExBurn.Runtime.execute(:add_tensor, [1, 2], runtime: FailingRuntime)
+
+      assert details.runtime == FailingRuntime
+      assert details.arg_count == 2
     end
   end
 

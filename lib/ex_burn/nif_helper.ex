@@ -131,7 +131,7 @@ defmodule ExBurn.NifHelper do
     end
   end
 
-  defp normalize_reason(%ExBurn.Error{reason: reason}), do: normalize_reason(reason)
+  defp normalize_reason(%ExBurn.Error{} = error), do: ExBurn.Error.message(error)
   defp normalize_reason(reason) when is_binary(reason), do: reason
   defp normalize_reason(reason), do: reason
 end

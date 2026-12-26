@@ -1,7 +1,8 @@
 defmodule ExBurn.Model.Loss do
   @moduledoc false
 
-  @spec compute(atom(), Nx.Tensor.t(), Nx.Tensor.t()) :: {:ok, Nx.Tensor.t()} | {:error, String.t()}
+  @spec compute(atom(), Nx.Tensor.t(), Nx.Tensor.t()) ::
+          {:ok, Nx.Tensor.t()} | {:error, String.t()}
   def compute(:cross_entropy, pred, target) do
     pred_max = Nx.reduce_max(pred, axes: [-1], keep_axes: true)
     pred_stable = Nx.subtract(pred, pred_max)
@@ -48,5 +49,6 @@ defmodule ExBurn.Model.Loss do
     {:ok, loss}
   end
 
-  def compute(loss_fn, _pred, _target), do: {:error, "Unsupported loss function: #{inspect(loss_fn)}"}
+  def compute(loss_fn, _pred, _target),
+    do: {:error, "Unsupported loss function: #{inspect(loss_fn)}"}
 end

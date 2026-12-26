@@ -93,6 +93,10 @@ defmodule ExBurn.Tensor do
   Returns `{:ok, tensor}` or `{:error, reason}`.
   """
   @spec from_nx(Nx.Tensor.t()) :: {:ok, t()} | {:error, String.t()}
+  def from_nx(%Nx.Tensor{data: %ExBurn.Backend{ref: ref, shape: shape, type: type}}) do
+    {:ok, %__MODULE__{ref: ref, shape: shape, type: type}}
+  end
+
   def from_nx(%Nx.Tensor{} = tensor) do
     data = Nx.to_binary(tensor)
     shape = Nx.shape(tensor) |> Tuple.to_list()

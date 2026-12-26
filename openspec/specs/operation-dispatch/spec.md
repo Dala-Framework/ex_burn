@@ -15,7 +15,7 @@ The system SHALL dispatch supported Nx backend operations through modular operat
 
 #### Scenario: Unsupported backend operation is evaluated
 - **WHEN** Nx invokes a backend operation that ExBurn does not support
-- **THEN** the system returns a structured unsupported-operation error that identifies the operation
+- **THEN** the system returns a structured `ExBurn.Error` that identifies the unsupported operation
 
 ### Requirement: Defn compiler operations are dispatched through modular handlers
 The system SHALL dispatch supported defn compiler operations through modular operation handlers aligned with the supported tensor operation surface.
@@ -26,7 +26,7 @@ The system SHALL dispatch supported defn compiler operations through modular ope
 
 #### Scenario: Unsupported defn expression is compiled
 - **WHEN** the defn compiler evaluates an expression operation that ExBurn does not support
-- **THEN** the system returns a structured unsupported-operation error that identifies the operation
+- **THEN** the system returns a structured `ExBurn.Error` that identifies the unsupported operation
 
 ### Requirement: Operation coverage is explicit
 The system SHALL provide an explicit mapping of supported backend and defn compiler operations to their handlers.

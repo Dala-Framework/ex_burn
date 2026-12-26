@@ -1046,6 +1046,8 @@ defmodule ExBurn.Backend do
   defp pin_to_binary_backend(t), do: Nx.backend_transfer(t, Nx.BinaryBackend)
 
   @spec from_nx(Nx.Tensor.t()) :: {:ok, t()} | {:error, String.t()}
+  defp from_nx(%Nx.Tensor{data: %__MODULE__{} = data}), do: {:ok, data}
+
   defp from_nx(%Nx.Tensor{} = tensor) do
     shape = Tuple.to_list(Nx.shape(tensor))
     type = nx_to_burn_type(Nx.type(tensor))

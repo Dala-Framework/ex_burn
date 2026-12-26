@@ -15,7 +15,13 @@ defmodule ExBurn.Training.Optimizer do
       Enum.reduce(params, {state.m, state.v, %{}}, fn {key, param}, {m_acc, v_acc, p_acc} ->
         grad = Map.get(grads, key, Nx.broadcast(Nx.tensor(0.0), Nx.shape(param)))
         m_t = Nx.add(Nx.multiply(beta1, Map.get(m_acc, key)), Nx.multiply(1.0 - beta1, grad))
-        v_t = Nx.add(Nx.multiply(beta2, Map.get(v_acc, key)), Nx.multiply(1.0 - beta2, Nx.multiply(grad, grad)))
+
+        v_t =
+          Nx.add(
+            Nx.multiply(beta2, Map.get(v_acc, key)),
+            Nx.multiply(1.0 - beta2, Nx.multiply(grad, grad))
+          )
+
         m_hat = Nx.divide(m_t, 1.0 - :math.pow(beta1, t))
         v_hat = Nx.divide(v_t, 1.0 - :math.pow(beta2, t))
         update = Nx.divide(m_hat, Nx.add(Nx.sqrt(v_hat), epsilon))
@@ -58,7 +64,13 @@ defmodule ExBurn.Training.Optimizer do
     {new_cache, new_params} =
       Enum.reduce(params, {state.cache, %{}}, fn {key, param}, {cache_acc, p_acc} ->
         grad = Map.get(grads, key, Nx.broadcast(Nx.tensor(0.0), Nx.shape(param)))
-        cache_t = Nx.add(Nx.multiply(decay, Map.get(cache_acc, key)), Nx.multiply(1.0 - decay, Nx.multiply(grad, grad)))
+
+        cache_t =
+          Nx.add(
+            Nx.multiply(decay, Map.get(cache_acc, key)),
+            Nx.multiply(1.0 - decay, Nx.multiply(grad, grad))
+          )
+
         update = Nx.divide(grad, Nx.add(Nx.sqrt(cache_t), epsilon))
         new_param = Nx.subtract(param, Nx.multiply(lr, update))
         {Map.put(cache_acc, key, cache_t), Map.put(p_acc, key, new_param)}

@@ -34,26 +34,54 @@ defmodule ExBurn.Nif do
 
   def new_tensor(data, shape, type) do
     validate_dtype!(type)
-    nif_new_tensor(data, shape, normalize_type(type))
+
+    nif_call(:new_tensor, fn -> nif_new_tensor(data, shape, normalize_type(type)) end, %{
+      shape: shape,
+      type: type
+    })
   end
 
   def empty_tensor(shape, type) do
     validate_dtype!(type)
-    nif_empty_tensor(shape, normalize_type(type))
+
+    nif_call(:empty_tensor, fn -> nif_empty_tensor(shape, normalize_type(type)) end, %{
+      shape: shape,
+      type: type
+    })
   end
 
   def zeros_tensor(shape, type) do
     validate_dtype!(type)
-    nif_zeros_tensor(shape, normalize_type(type))
+
+    nif_call(:zeros_tensor, fn -> nif_zeros_tensor(shape, normalize_type(type)) end, %{
+      shape: shape,
+      type: type
+    })
   end
 
   def ones_tensor(shape, type) do
     validate_dtype!(type)
-    nif_ones_tensor(shape, normalize_type(type))
+
+    nif_call(:ones_tensor, fn -> nif_ones_tensor(shape, normalize_type(type)) end, %{
+      shape: shape,
+      type: type
+    })
   end
 
   defp normalize_type(type) when is_atom(type), do: Atom.to_string(type)
   defp normalize_type(type) when is_binary(type), do: type
+
+  defp nif_call(op, fun, details) do
+    fun.()
+  rescue
+    e in ExBurn.Error ->
+      reraise %{e | op: e.op || op, details: e.details || details}, __STACKTRACE__
+
+    e ->
+      reraise ExBurn.Error,
+              [op: op, reason: Exception.message(e), details: details],
+              __STACKTRACE__
+  end
 
   # ── Tensor Inspection ────────────────────────────────────────────
 

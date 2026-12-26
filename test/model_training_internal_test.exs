@@ -18,7 +18,12 @@ defmodule ExBurn.ModelTrainingInternalTest do
     model = %ExBurn.Model{
       optimizer: :sgd,
       params: %{w: Nx.tensor([1.0])},
-      optimizer_state: %{learning_rate: 0.1, momentum: 0.0, velocity: %{w: Nx.tensor([0.0])}, nesterov: false}
+      optimizer_state: %{
+        learning_rate: 0.1,
+        momentum: 0.0,
+        velocity: %{w: Nx.tensor([0.0])},
+        nesterov: false
+      }
     }
 
     grads = %{w: Nx.tensor([2.0])}

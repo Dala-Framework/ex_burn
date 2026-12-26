@@ -449,16 +449,28 @@ defmodule ExBurn.Defn.Compiler do
 
         e in ExBurn.Error ->
           reraise e, __STACKTRACE__
+
+        e ->
+          reraise ExBurn.Error.exception(
+                    op: op,
+                    reason: Exception.message(e),
+                    details: %{stage: :defn_execute}
+                  ),
+                  __STACKTRACE__
       end
 
     {result, state}
   end
 
   defp normalize_backend_args(args) do
-    Enum.map(args, fn
-      %ExBurn.Backend{} = data -> wrap_bare_arg(data)
-      other -> other
-    end)
+    if Enum.any?(args, &match?(%ExBurn.Backend{}, &1)) do
+      Enum.map(args, fn
+        %ExBurn.Backend{} = data -> wrap_bare_arg(data)
+        other -> other
+      end)
+    else
+      args
+    end
   end
 
   defp wrap_bare_arg(%ExBurn.Backend{shape: shape, type: type} = data) do

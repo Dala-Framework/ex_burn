@@ -70,21 +70,25 @@ defmodule ExBurn.Runtime.BurnNif do
   # -- Creation / inspection -------------------------------------------------
 
   defp do_handle(:new_tensor, [data, shape, type]),
-    do: ok(fn -> ExBurn.Nif.new_tensor(data, shape, type) end)
+    do: ok(:new_tensor, fn -> ExBurn.Nif.new_tensor(data, shape, type) end, [data, shape, type])
 
   defp do_handle(:zeros_tensor, [shape, type]),
-    do: ok(fn -> ExBurn.Nif.zeros_tensor(shape, type) end)
+    do: ok(:zeros_tensor, fn -> ExBurn.Nif.zeros_tensor(shape, type) end, [shape, type])
 
   defp do_handle(:ones_tensor, [shape, type]),
-    do: ok(fn -> ExBurn.Nif.ones_tensor(shape, type) end)
+    do: ok(:ones_tensor, fn -> ExBurn.Nif.ones_tensor(shape, type) end, [shape, type])
 
-  defp do_handle(:eye_tensor, [size, _type]), do: ok(fn -> ExBurn.Nif.eye_tensor(size, :f32) end)
+  defp do_handle(:eye_tensor, [size, _type]),
+    do: ok(:eye_tensor, fn -> ExBurn.Nif.eye_tensor(size, :f32) end, [size, :f32])
 
   defp do_handle(:iota_tensor, [shape, axis, _type]),
-    do: ok(fn -> ExBurn.Nif.iota_tensor(shape, axis, :f32) end)
+    do: ok(:iota_tensor, fn -> ExBurn.Nif.iota_tensor(shape, axis, :f32) end, [shape, axis, :f32])
 
-  defp do_handle(:tensor_shape, [ref]), do: ok(fn -> ExBurn.Nif.tensor_shape(ref) end)
-  defp do_handle(:tensor_to_binary, [ref]), do: ok(fn -> ExBurn.Nif.tensor_to_binary(ref) end)
+  defp do_handle(:tensor_shape, [ref]),
+    do: ok(:tensor_shape, fn -> ExBurn.Nif.tensor_shape(ref) end, [ref])
+
+  defp do_handle(:tensor_to_binary, [ref]),
+    do: ok(:tensor_to_binary, fn -> ExBurn.Nif.tensor_to_binary(ref) end, [ref])
 
   # -- Arithmetic / unary ----------------------------------------------------
 
@@ -122,7 +126,10 @@ defmodule ExBurn.Runtime.BurnNif do
 
   defp do_handle(:softmax_tensor, [a, dim]), do: nif(:softmax_tensor, [a, dim])
   defp do_handle(:layer_norm_tensor, [a, dim, eps]), do: nif(:layer_norm_tensor, [a, dim, eps])
-  defp do_handle(:backward_tensor, [a]), do: ok(fn -> ExBurn.Nif.backward_tensor(a) end)
+
+  defp do_handle(:backward_tensor, [a]),
+    do: ok(:backward_tensor, fn -> ExBurn.Nif.backward_tensor(a) end, [a])
+
   defp do_handle(:grad_tensor, [tensor, var]), do: nif(:grad_tensor, [tensor, var])
 
   defp do_handle(:cross_entropy_loss, [pred, target]),
@@ -145,20 +152,35 @@ defmodule ExBurn.Runtime.BurnNif do
   defp do_handle(:device_name, []), do: {:ok, device_name()}
   defp do_handle(:to_gpu, [tensor]), do: nif(:to_gpu, [tensor])
   defp do_handle(:to_cpu, [tensor]), do: nif(:to_cpu, [tensor])
-  defp do_handle(:free_tensor, [ref]), do: ok(fn -> ExBurn.Nif.free_tensor(ref) end)
+
+  defp do_handle(:free_tensor, [ref]),
+    do: ok(:free_tensor, fn -> ExBurn.Nif.free_tensor(ref) end, [ref])
 
   defp do_handle(op, _args), do: {:error, %ExBurn.Error{op: op, reason: :unsupported_operation}}
 
   defp nif(fun, args) do
-    ok(fn -> apply(ExBurn.Nif, fun, args) end)
+    ok(fun, fn -> apply(ExBurn.Nif, fun, args) end, args)
   end
 
-  defp ok(fun) do
+  defp ok(op, fun, args \\ []) do
     {:ok, fun.()}
   rescue
-    e in ExBurn.Error -> {:error, e}
-    e -> {:error, Exception.message(e)}
+    e in ExBurn.Error ->
+      {:error, %{e | op: e.op || op, details: e.details || %{args: safe_args(args)}}}
+
+    e ->
+      {:error,
+       %ExBurn.Error{op: op, reason: Exception.message(e), details: %{args: safe_args(args)}}}
   end
+
+  defp safe_args(args), do: Enum.map(args, &safe_arg/1)
+
+  defp safe_arg(b) when is_binary(b), do: %{type: :binary, bytes: byte_size(b)}
+  defp safe_arg(l) when is_list(l), do: l
+  defp safe_arg(n) when is_number(n) or is_atom(n), do: n
+  defp safe_arg(ref) when is_reference(ref), do: :ref
+  defp safe_arg(%{__struct__: mod}), do: %{type: inspect(mod)}
+  defp safe_arg(_), do: :opaque
 
   defp gpu_available? do
     try do

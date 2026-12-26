@@ -73,7 +73,7 @@ pub fn make_f32_tensor(vals: &[f32], shape: &[usize]) -> BurnTensor {
         2 => BurnTensor::F32x2(Tensor::<B, 2>::from_data(data, &dev).require_grad()),
         3 => BurnTensor::F32x3(Tensor::<B, 3>::from_data(data, &dev).require_grad()),
         4 => BurnTensor::F32x4(Tensor::<B, 4>::from_data(data, &dev).require_grad()),
-        _ => panic!("Unsupported rank {}", rank),
+        _ => panic!("tensor_from_bytes: unsupported rank {}", rank),
     }
 }
 
@@ -88,7 +88,7 @@ pub fn make_tensor_from_bytes(data: Vec<u8>, shape: Vec<usize>, dtype: String) -
                 .collect();
             make_f32_tensor(&vals, &shape)
         }
-        other => panic!("Unsupported dtype: {}", other),
+        other => panic!("tensor_from_bytes: unsupported dtype {}", other),
     }
 }
 

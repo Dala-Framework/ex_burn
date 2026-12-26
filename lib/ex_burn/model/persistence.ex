@@ -13,7 +13,8 @@ defmodule ExBurn.Model.Persistence do
     end
   end
 
-  def serialize_params(params) when is_map(params), do: :erlang.term_to_binary(params, compressed: 9)
+  def serialize_params(params) when is_map(params),
+    do: :erlang.term_to_binary(params, compressed: 9)
 
   def deserialize_params(binary) when is_binary(binary) do
     {:ok, :erlang.binary_to_term(binary, [:safe])}
@@ -46,7 +47,12 @@ defmodule ExBurn.Model.Persistence do
   defp json_encode(params) do
     Enum.map(params, fn
       {key, %Nx.Tensor{} = tensor} ->
-        {key, %{"shape" => Tuple.to_list(Nx.shape(tensor)), "type" => nx_type_to_string(Nx.type(tensor)), "data" => Nx.to_list(tensor)}}
+        {key,
+         %{
+           "shape" => Tuple.to_list(Nx.shape(tensor)),
+           "type" => nx_type_to_string(Nx.type(tensor)),
+           "data" => Nx.to_list(tensor)
+         }}
 
       {key, value} ->
         {key, inspect(value)}

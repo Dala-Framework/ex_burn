@@ -16,7 +16,7 @@ fn nif_reshape_tensor(
     let new_numel: usize = new_shape.iter().product::<usize>().max(1);
     let old_numel: usize = a.shape.iter().product();
     if new_numel != old_numel {
-        panic!("Cannot reshape {} elements into {:?}", old_numel, new_shape);
+        panic!("reshape_tensor: cannot reshape {} elements into {:?}", old_numel, new_shape);
     }
     // Rank-0 (scalar) results are represented as a 1-element rank-1 tensor.
     let effective_shape: Vec<usize> = if new_shape.is_empty() {
@@ -35,7 +35,7 @@ fn nif_reshape_tensor(
         }
         (BurnTensor::F32x2(t), [d1]) => BurnTensor::F32x1(t.clone().reshape([*d1])),
         (BurnTensor::F32x2(t), [d1, d2]) => BurnTensor::F32x2(t.clone().reshape([*d1, *d2])),
-        _ => panic!("reshape: unsupported"),
+        _ => panic!("reshape_tensor: unsupported reshape from rank {} to rank {}", a.shape.len(), new_shape.len()),
     };
     wrap_tensor(result)
 }
@@ -70,7 +70,7 @@ fn broadcast_burn_tensor(tensor: &BurnTensor, target_shape: &[usize]) -> BurnTen
         (BurnTensor::F32x4(t), [d0, d1, d2, d3]) => {
             BurnTensor::F32x4(t.clone().reshape([*d0, *d1, *d2, *d3]))
         }
-        _ => panic!("broadcast: unsupported source/target rank combination"),
+        _ => panic!("broadcast_tensor: unsupported source/target rank combination (src rank {} -> target rank {})", src_dims.len(), target_shape.len()),
     };
 
     match (reshaped, target_shape) {
@@ -85,7 +85,7 @@ fn broadcast_burn_tensor(tensor: &BurnTensor, target_shape: &[usize]) -> BurnTen
         (BurnTensor::F32x4(t), [d0, d1, d2, d3]) => {
             BurnTensor::F32x4(t.expand([*d0, *d1, *d2, *d3]))
         }
-        _ => panic!("broadcast: unsupported target rank"),
+        _ => panic!("broadcast_tensor: unsupported target rank {}", target_shape.len()),
     }
 }
 

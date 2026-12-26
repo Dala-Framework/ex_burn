@@ -56,27 +56,50 @@ defmodule ExBurn.Runtime do
           {:ok, term()} | {:error, ExBurn.Error.t()}
   def execute(op, args \\ [], opts \\ []) when is_atom(op) and is_list(args) do
     runtime = resolve(opts)
+    details = %{runtime: runtime, arg_count: length(args)}
 
     case runtime.handle(op, args) do
       {:ok, result} ->
         {:ok, result}
 
       {:error, %ExBurn.Error{} = error} ->
-        {:error, %{error | op: error.op || op}}
+        {:error, merge_error(error, op, details)}
 
       {:error, reason} ->
-        {:error, %ExBurn.Error{op: op, reason: reason}}
+        {:error, %ExBurn.Error{op: op, reason: reason, details: details}}
 
       other ->
-        {:error, %ExBurn.Error{op: op, reason: {:invalid_runtime_response, runtime, other}}}
+        {:error,
+         %ExBurn.Error{
+           op: op,
+           reason: {:invalid_runtime_response, runtime, other},
+           details: details
+         }}
     end
   rescue
     e in ExBurn.Error ->
-      {:error, %{e | op: e.op || op}}
+      {:error, merge_error(e, op, %{runtime: resolve(opts), arg_count: length(args)})}
 
     e ->
-      {:error, %ExBurn.Error{op: op, reason: Exception.message(e)}}
+      {:error,
+       %ExBurn.Error{
+         op: op,
+         reason: Exception.message(e),
+         details: %{runtime: resolve(opts), arg_count: length(args), exception: e.__struct__}
+       }}
   end
+
+  defp merge_error(%ExBurn.Error{} = error, op, details) do
+    %{
+      error
+      | op: error.op || op,
+        details: merge_details(error.details, details)
+    }
+  end
+
+  defp merge_details(nil, defaults), do: defaults
+  defp merge_details(existing, _defaults) when is_map(existing), do: existing
+  defp merge_details(existing, defaults), do: Map.put(defaults, :context, existing)
 
   @doc """
   Executes an operation and raises `ExBurn.Error` on failure.
