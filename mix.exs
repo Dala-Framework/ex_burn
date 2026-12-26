@@ -24,16 +24,16 @@ defmodule ExBurn.MixProject do
         # declarations — :erlang.nif_error bodies that only execute when
         # the native library fails to load. Ignore the FFI boundary.
         ignore_modules: [ExBurn.Nif],
-        # 88 reflects the practical ceiling given structurally
-        # unreachable lines elsewhere:
+        # 90 is the enforced baseline. Remaining uncovered lines are mostly
+        # structural/unreachable without fault injection or specific hardware:
         #   * Defn.Compiler: :token/:attach_token/:block/:runtime_call
         #     dispatch clauses that nx 0.13 no longer emits (kept for
         #     nx ~> 0.12 compatibility)
         #   * CubeclBridge: OS-dependent detection branches
         #     (nvidia-smi probing) and hardware-error fallbacks
-        #   * Backend/BurnBridge/NifHelper: NIF-failure raise branches
-        #     that require fault injection into the native layer
-        summary: [threshold: 88]
+        #   * Backend/BurnBridge/NifHelper/Runtime: NIF-failure and
+        #     defensive error branches that require native fault injection
+        summary: [threshold: 90]
       ]
     ]
   end

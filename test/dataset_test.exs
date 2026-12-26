@@ -56,6 +56,15 @@ defmodule ExBurn.DatasetTest do
       # 10 / 3 = 3 full batches, last one dropped
       assert length(batches) == 3
     end
+
+    test "uses defaults when no options are provided" do
+      x = Nx.iota({4, 2})
+      y = Nx.iota({4, 1})
+
+      batches = ExBurn.Dataset.loader({x, y}) |> Enum.to_list()
+      assert length(batches) == 1
+      assert elem(Nx.shape(elem(hd(batches), 0)), 0) == 4
+    end
   end
 
   describe "normalize/2" do
@@ -70,6 +79,13 @@ defmodule ExBurn.DatasetTest do
       # Mean of normalized data should be approximately 0
       mean = Nx.mean(normalized, axes: [0]) |> Nx.abs() |> Nx.reduce_max()
       assert_in_delta(Nx.to_number(mean), 0.0, 1.0e-6)
+    end
+
+    test "defaults to standard normalization" do
+      x = Nx.tensor([[1.0], [2.0], [3.0]])
+      {normalized, stats} = ExBurn.Dataset.normalize(x)
+      assert stats.method == :standard
+      assert is_struct(normalized, Nx.Tensor)
     end
 
     test "minmax normalization produces values in [0, 1]" do

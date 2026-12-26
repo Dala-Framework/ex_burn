@@ -256,4 +256,13 @@ defmodule ExBurn.NifHelperTest do
       assert ExBurn.NifHelper.free_tensor(ref) == :ok
     end
   end
+
+  describe "error handling" do
+    @tag :nif
+    test "returns errors for invalid tensor refs" do
+      assert {:error, _} = ExBurn.NifHelper.free_tensor(make_ref())
+      assert {:error, _} = ExBurn.NifHelper.backward_tensor(make_ref())
+      assert {:error, _} = ExBurn.NifHelper.add_tensor(make_ref(), make_ref())
+    end
+  end
 end

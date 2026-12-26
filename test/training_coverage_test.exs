@@ -188,9 +188,36 @@ defmodule ExBurn.TrainingCoverageTest do
       # current_lr * factor would dip below the floor — clamped to floor
       assert lr == 1.0e-8
     end
+
+    @tag :nif
+    test "ReduceLROnPlateau resets wait when already at min_lr" do
+      cb = ExBurn.Training.ReduceLROnPlateauCallback.new(patience: 1, factor: 0.5, min_lr: 0.01)
+      model = compiled(learning_rate: 0.01)
+
+      # epoch 1 establishes best
+      _ = cb.(%{val_loss: 1.0, epoch: 1, model: model})
+
+      # epoch 2 plateaus but LR is already at min_lr, so model is unchanged
+      result = cb.(%{val_loss: 1.0, epoch: 2, model: model})
+      assert result.model == model
+      assert get_in(result.model.optimizer_state, [:learning_rate]) == 0.01
+    end
   end
 
   describe "ExBurn.Tensor gaps" do
+    @tag :nif
+    test "from_nx wraps an ExBurn.Backend tensor without copying" do
+      ref = make_ref()
+      tensor = %Nx.Tensor{
+        data: %ExBurn.Backend{ref: ref, shape: [2], type: :f32},
+        shape: {2},
+        type: {:f, 32},
+        names: [nil]
+      }
+
+      assert {:ok, %ExBurn.Tensor{ref: ^ref, shape: [2], type: :f32}} = ExBurn.Tensor.from_nx(tensor)
+    end
+
     @tag :nif
     test "from_nx returns an error tuple when the NIF rejects the dtype" do
       assert {:error, msg} = ExBurn.Tensor.from_nx(Nx.tensor([1.0], type: {:f, 64}))
@@ -227,6 +254,15 @@ defmodule ExBurn.TrainingCoverageTest do
   describe "ExBurn.Error" do
     test "new/0 builds an empty struct" do
       assert %ExBurn.Error{op: nil, reason: nil, details: nil} = ExBurn.Error.new()
+    end
+  end
+
+  describe "optimizer catch-all" do
+    test "step/2 returns model unchanged for unknown optimizer state" do
+      model = compiled()
+      model = %{model | optimizer: :unknown, optimizer_state: %{type: :mystery}}
+      grads = Map.new(model.params, fn {k, v} -> {k, Nx.broadcast(Nx.tensor(0.0), Nx.shape(v))} end)
+      assert ExBurn.Training.Optimizer.step(model, grads) == model
     end
   end
 end

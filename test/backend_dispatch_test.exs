@@ -20,4 +20,12 @@ defmodule ExBurn.Backend.DispatchTest do
     assert {:ok, :special} = Dispatch.handler_for(:dot)
     assert :error = Dispatch.handler_for(:totally_unknown_op)
   end
+
+  test "exposes raw op registries" do
+    assert Keyword.has_key?(Dispatch.binary_nif_ops(), :add)
+    assert Keyword.has_key?(Dispatch.unary_nif_ops(), :negate)
+    assert Keyword.has_key?(Dispatch.nx_binary_ops(), :equal)
+    assert Keyword.has_key?(Dispatch.nx_unary_ops(), :sin)
+    assert :dot in Dispatch.special_ops()
+  end
 end

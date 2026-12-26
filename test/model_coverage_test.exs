@@ -210,4 +210,91 @@ defmodule ExBurn.ModelCoverageTest do
              end)
     end
   end
+
+  describe "extra coverage" do
+    @tag :nif
+    test "to_device :cpu keeps Nx tensor params unchanged" do
+      model = compiled(device: :cpu)
+      same = ExBurn.Model.to_device(model, :cpu)
+      assert same.device == :cpu
+      assert same.params == model.params
+    end
+
+    @tag :nif
+    test "benchmark tolerates predict errors in forward+loss mode" do
+      {init_fn, _} = Axon.build(graph())
+      model_state = init_fn.(Nx.template({1, 4}, :f32), Axon.ModelState.empty())
+      model = ExBurn.Model.compile(model_state)
+      input = Nx.reshape(sample(), {1, 4})
+      target = Nx.tensor([[0.0, 0.0]])
+
+      stats = ExBurn.Model.benchmark(model, {input, target}, warmup: 0, runs: 1)
+      assert stats.runs == 1
+      assert is_float(stats.avg_ms)
+    end
+
+    @tag :nif
+    test "summary formats million-parameter counts" do
+      model = compiled()
+      big = Nx.iota({1001, 1001}, type: :f32)
+      model = ExBurn.Model.update_params(model, Map.put(model.params, "big.weight", big))
+
+      summary = ExBurn.Model.summary(model)
+      assert summary =~ "M"
+    end
+  end
+
+  describe "persistence format and type mapping" do
+    test "export/import supports json, non-tensor metadata, and type mappings" do
+      params = %{
+        "f32" => Nx.tensor([1.0, 2.0], type: {:f, 32}),
+        "f64" => Nx.tensor([1.0], type: {:f, 64}),
+        "f16" => Nx.tensor([1.0], type: {:f, 16}),
+        "bf16" => Nx.tensor([1.0], type: {:bf, 16}),
+        "s32" => Nx.tensor([1], type: {:s, 32}),
+        "s64" => Nx.tensor([1], type: {:s, 64}),
+        "s16" => Nx.tensor([1], type: {:s, 16}),
+        "s8" => Nx.tensor([1], type: {:s, 8}),
+        "u8" => Nx.tensor([1], type: {:u, 8}),
+        "note" => "keep-me"
+      }
+
+      path = Path.join(System.tmp_dir!(), "exburn_persist_#{System.unique_integer()}.json")
+
+      try do
+        assert :ok = ExBurn.Model.Persistence.export(params, path, format: :json)
+        assert {:ok, imported} = ExBurn.Model.Persistence.import_params(path, format: :json)
+
+        # non-tensor values are encoded via inspect/1 by persistence
+        assert imported["note"] == inspect("keep-me")
+        assert Nx.type(imported["f64"]) == {:f, 64}
+        assert Nx.type(imported["f16"]) == {:f, 16}
+        assert Nx.type(imported["bf16"]) == {:bf, 16}
+        assert Nx.type(imported["s32"]) == {:s, 32}
+        assert Nx.type(imported["s64"]) == {:s, 64}
+        assert Nx.type(imported["s16"]) == {:s, 16}
+        assert Nx.type(imported["s8"]) == {:s, 8}
+        assert Nx.type(imported["u8"]) == {:u, 8}
+      after
+        File.rm(path)
+      end
+    end
+
+    test "export/import reject unsupported formats and import missing files" do
+      path = Path.join(System.tmp_dir!(), "exburn_persist_#{System.unique_integer()}.bin")
+
+      assert {:error, "Unsupported export format: :nope"} =
+               ExBurn.Model.Persistence.export(%{}, path, format: :nope)
+
+      File.write!(path, "placeholder")
+
+      assert {:error, "Unsupported export format: :nope"} =
+               ExBurn.Model.Persistence.import_params(path, format: :nope)
+
+      File.rm!(path)
+
+      assert {:error, msg} = ExBurn.Model.Persistence.import_params(path)
+      assert msg =~ "Failed to read file"
+    end
+  end
 end
