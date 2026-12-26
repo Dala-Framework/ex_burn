@@ -952,11 +952,13 @@ defmodule ExBurn.Backend do
         do: Map.get(inspect_opts, :limit, 50),
         else: Keyword.get(inspect_opts, :limit, 50)
 
+    preview_limit = min(limit, 50)
+
     preview =
-      if Enum.product(tensor.shape ++ [1]) <= limit do
+      if Enum.product(tensor.shape ++ [1]) <= preview_limit do
         case to_nx(tensor) do
           {:ok, nx_tensor} ->
-            values = Nx.to_flat_list(nx_tensor) |> Enum.take(limit)
+            values = Nx.to_flat_list(nx_tensor) |> Enum.take(preview_limit)
             " data: #{inspect(values)}"
 
           {:error, _} ->
