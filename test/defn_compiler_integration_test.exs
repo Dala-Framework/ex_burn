@@ -58,7 +58,7 @@ defmodule ExBurn.DefnCompilerIntegrationTest do
     defn(make_iota(_x), do: Nx.iota({4}))
     defn(concat_self(x), do: Nx.concatenate([x, x], axis: 0))
     defn(slice_mid(x), do: Nx.slice(x, [1], [2]))
-    defn(hooked(x), do: Nx.Defn.Kernel.hook(Nx.multiply(x, 2.0), :doubler))
+    defn(hooked(x), do: Nx.Defn.Kernel.io_call(Nx.multiply(x, 2.0), :doubler, & &1))
   end
 
   describe "arithmetic through the compiler" do

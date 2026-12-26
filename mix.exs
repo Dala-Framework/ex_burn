@@ -64,7 +64,7 @@ defmodule ExBurn.MixProject do
   defp deps do
     [
       # Nx tensor computation
-      {:nx, ">= 0.12.0 and < 2.0.0"},
+      {:nx, "~> 1.1"},
       # Rust NIF integration
       {:rustler, "~> 0.37.0", runtime: false},
       # Neural network library

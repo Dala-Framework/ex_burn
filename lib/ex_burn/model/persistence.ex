@@ -77,7 +77,7 @@ defmodule ExBurn.Model.Persistence do
         {:ok, params}
 
       {:error, reason} ->
-        {:error, "Invalid JSON: #{inspect(reason)}"}
+        raise ExBurn.Error, op: :import_params, reason: "Invalid JSON: #{inspect(reason)}"
     end
   end
 

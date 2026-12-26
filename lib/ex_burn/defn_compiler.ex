@@ -252,6 +252,8 @@ defmodule ExBurn.Defn.Compiler do
     {result, state}
   end
 
+  defp eval_apply(:io_call, args, ans, state), do: eval_apply(:hook, args, ans, state)
+
   defp eval_apply(:hook, [expr, callback_spec, _user_template, _ref], _ans, state) do
     # nx >= 0.13 node layout: [tensor_expr, callback_spec, template, ref].
     # The traced spec carries only the hook name — resolve the runtime
@@ -259,14 +261,17 @@ defmodule ExBurn.Defn.Compiler do
     {value, state} = composite_eval(expr, state)
 
     case callback_spec do
-      {:named, name, nil} when is_atom(name) ->
+      {:named, name, default_fun} when is_atom(name) ->
         case Map.get(state.hooks, name) do
-          fun when is_function(fun, 1) -> fun.(to_hook_value(value))
-          _ -> :ok
-        end
+          fun when is_function(fun, 1) ->
+            fun.(to_hook_value(value))
 
-      {:named, _name, fun} when is_function(fun, 1) ->
-        fun.(to_hook_value(value))
+          _ when is_function(default_fun, 1) ->
+            default_fun.(to_hook_value(value))
+
+          _ ->
+            :ok
+        end
 
       fun when is_function(fun, 1) ->
         fun.(to_hook_value(value))
