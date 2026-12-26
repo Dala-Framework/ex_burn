@@ -2,6 +2,10 @@ defmodule ExBurn.Nif do
   @moduledoc """
   Rustler NIF stubs for interfacing with the Burn deep learning framework.
 
+  This module is the stable Rustler binding surface. Higher-level code should
+  prefer `ExBurn.Runtime` / `ExBurn.NifHelper` / `ExBurn.BurnBridge` so the
+  runtime can be selected or substituted.
+
   The Rust side returns bare values for these operations. Fallible operations
   raise on failure (matching the pre-0.22 behaviour).
   """

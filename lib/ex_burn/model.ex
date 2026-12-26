@@ -5,6 +5,10 @@ defmodule ExBurn.Model do
   This module provides a high-level API for defining, compiling, and
   training neural network models using Axon with the ExBurn GPU backend.
 
+  Internal responsibilities are decomposed into focused modules (e.g.
+  `ExBurn.Model.Loss`, `ExBurn.Model.Persistence`) while this module remains
+  the stable public API.
+
   ## Usage
 
       # Define a model
@@ -205,60 +209,8 @@ defmodule ExBurn.Model do
   """
   @spec compute_loss(t(), Nx.Tensor.t(), Nx.Tensor.t()) ::
           {:ok, Nx.Tensor.t()} | {:error, String.t()}
-  def compute_loss(%__MODULE__{loss_fn: :cross_entropy}, pred, target) do
-    # Numerically stable cross-entropy: log_softmax then nll_loss
-    pred_max = Nx.reduce_max(pred, axes: [-1], keep_axes: true)
-    pred_stable = Nx.subtract(pred, pred_max)
-    log_sum_exp = Nx.log(Nx.sum(Nx.exp(pred_stable), axes: [-1], keep_axes: true))
-    log_probs = Nx.subtract(pred_stable, log_sum_exp)
-
-    batch_size = Nx.shape(pred) |> elem(0)
-
-    loss =
-      if Nx.rank(target) == Nx.rank(pred) do
-        Nx.sum(Nx.multiply(target, log_probs), axes: [-1])
-        |> Nx.mean()
-        |> Nx.negate()
-      else
-        batch_indices = Nx.iota({batch_size})
-        indices = Nx.stack([batch_indices, target], axis: -1)
-
-        # `indices` holds full {batch_idx, class_idx} index tuples, so use
-        # gather (not take, which indexes only along one axis).
-        Nx.gather(log_probs, indices)
-        |> Nx.mean()
-        |> Nx.negate()
-      end
-
-    # Note: L2 regularization is applied as an explicit gradient term in
-    # ExBurn.Training (add_weight_decay_grads/3), not inside the loss.
-    {:ok, loss}
-  end
-
-  def compute_loss(%__MODULE__{loss_fn: :mse}, pred, target) do
-    diff = Nx.subtract(pred, target)
-    squared = Nx.multiply(diff, diff)
-    loss = Nx.mean(squared)
-    {:ok, loss}
-  end
-
-  def compute_loss(%__MODULE__{loss_fn: :binary_cross_entropy}, pred, target) do
-    eps = 1.0e-7
-    pred_clamped = Nx.clip(pred, eps, 1.0 - eps)
-
-    loss =
-      Nx.add(
-        Nx.multiply(target, Nx.log(pred_clamped)),
-        Nx.multiply(Nx.subtract(1, target), Nx.log(Nx.subtract(1, pred_clamped)))
-      )
-      |> Nx.mean()
-      |> Nx.negate()
-
-    {:ok, loss}
-  end
-
-  def compute_loss(%__MODULE__{loss_fn: loss_fn}, _pred, _target) do
-    {:error, "Unsupported loss function: #{inspect(loss_fn)}"}
+  def compute_loss(%__MODULE__{loss_fn: loss_fn}, pred, target) do
+    ExBurn.Model.Loss.compute(loss_fn, pred, target)
   end
 
   # ── Parameter Access ─────────────────────────────────────────────
@@ -509,23 +461,16 @@ defmodule ExBurn.Model do
   Saves the model parameters to a file using compressed Erlang term format.
   """
   @spec save(t(), Path.t()) :: :ok | {:error, String.t()}
-  def save(%__MODULE__{params: params}, path) do
-    binary = :erlang.term_to_binary(params, compressed: 9)
-    File.write(path, binary)
-  end
+  def save(%__MODULE__{params: params}, path), do: ExBurn.Model.Persistence.save(params, path)
 
   @doc """
   Loads model parameters from a file.
   """
   @spec load(t(), Path.t()) :: {:ok, t()} | {:error, String.t()}
   def load(%__MODULE__{} = model, path) do
-    case File.read(path) do
-      {:ok, binary} ->
-        params = :erlang.binary_to_term(binary, [:safe])
-        {:ok, %{model | params: params, compiled: true}}
-
-      {:error, reason} ->
-        {:error, "Failed to load model: #{inspect(reason)}"}
+    case ExBurn.Model.Persistence.load(path) do
+      {:ok, params} -> {:ok, %{model | params: params, compiled: true}}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -534,21 +479,13 @@ defmodule ExBurn.Model do
   Uses compressed Erlang term format.
   """
   @spec serialize_params(t()) :: binary()
-  def serialize_params(%__MODULE__{params: params}) do
-    :erlang.term_to_binary(params, compressed: 9)
-  end
+  def serialize_params(%__MODULE__{params: params}), do: ExBurn.Model.Persistence.serialize_params(params)
 
   @doc """
   Deserializes parameters from a binary.
   """
   @spec deserialize_params(binary()) :: {:ok, map()} | {:error, String.t()}
-  def deserialize_params(binary) when is_binary(binary) do
-    try do
-      {:ok, :erlang.binary_to_term(binary, [:safe])}
-    rescue
-      ArgumentError -> {:error, "Invalid parameter binary"}
-    end
-  end
+  def deserialize_params(binary) when is_binary(binary), do: ExBurn.Model.Persistence.deserialize_params(binary)
 
   @doc """
   Quantizes model parameters to a lower precision type.
@@ -767,37 +704,7 @@ defmodule ExBurn.Model do
       ExBurn.Model.export(model, "/tmp/model.json", format: :json)
   """
   @spec export(t(), Path.t(), keyword()) :: :ok | {:error, String.t()}
-  def export(%__MODULE__{params: params}, path, opts \\ []) do
-    format = Keyword.get(opts, :format, :elixir_terms)
-
-    case format do
-      :elixir_terms ->
-        binary = :erlang.term_to_binary(params, compressed: 9)
-        File.write(path, binary)
-
-      :json ->
-        json_data =
-          Enum.map(params, fn
-            {key, %Nx.Tensor{} = tensor} ->
-              {key,
-               %{
-                 "shape" => Tuple.to_list(Nx.shape(tensor)),
-                 "type" => nx_type_to_string(Nx.type(tensor)),
-                 "data" => Nx.to_list(tensor)
-               }}
-
-            {key, value} ->
-              {key, inspect(value)}
-          end)
-          |> Map.new()
-          |> Jason.encode!()
-
-        File.write(path, json_data)
-
-      other ->
-        {:error, "Unsupported export format: #{inspect(other)}"}
-    end
-  end
+  def export(%__MODULE__{params: params}, path, opts \\ []), do: ExBurn.Model.Persistence.export(params, path, opts)
 
   @doc """
   Imports model parameters from a file saved with `export/2`.
@@ -808,40 +715,9 @@ defmodule ExBurn.Model do
   """
   @spec import_params(t(), Path.t(), keyword()) :: {:ok, t()} | {:error, String.t()}
   def import_params(%__MODULE__{} = model, path, opts \\ []) do
-    format = Keyword.get(opts, :format, :elixir_terms)
-
-    case File.read(path) do
-      {:ok, binary} ->
-        params =
-          case format do
-            :elixir_terms ->
-              :erlang.binary_to_term(binary, [:safe])
-
-            :json ->
-              case Jason.decode(binary) do
-                {:ok, json_map} ->
-                  Enum.map(json_map, fn
-                    {key, %{"shape" => shape, "type" => type_str, "data" => data}} ->
-                      nx_type = parse_nx_type(type_str)
-                      tensor = Nx.tensor(data, type: nx_type) |> Nx.reshape(List.to_tuple(shape))
-                      {key, tensor}
-
-                    {key, value} ->
-                      {key, value}
-                  end)
-                  |> Map.new()
-
-                {:error, reason} ->
-                  raise ExBurn.Error,
-                    op: :import_params,
-                    reason: "Invalid JSON: #{inspect(reason)}"
-              end
-          end
-
-        {:ok, %{model | params: params, compiled: true}}
-
-      {:error, reason} ->
-        {:error, "Failed to read file: #{inspect(reason)}"}
+    case ExBurn.Model.Persistence.import_params(path, opts) do
+      {:ok, params} -> {:ok, %{model | params: params, compiled: true}}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -1129,32 +1005,6 @@ defmodule ExBurn.Model do
 
   # ── JSON Import Helpers ───────────────────
 
-  defp nx_type_to_string({:f, 32}), do: "f32"
-
-  defp nx_type_to_string({:f, 64}), do: "f64"
-
-  defp nx_type_to_string({:f, 16}), do: "f16"
-
-  defp nx_type_to_string({:bf, 16}), do: "bf16"
-
-  defp nx_type_to_string({:s, 32}), do: "s32"
-
-  defp nx_type_to_string({:s, 64}), do: "s64"
-  defp nx_type_to_string({:s, 16}), do: "s16"
-  defp nx_type_to_string({:s, 8}), do: "s8"
-  defp nx_type_to_string({:u, 8}), do: "u8"
-  defp nx_type_to_string(_), do: "f32"
-
-  defp parse_nx_type("f32"), do: {:f, 32}
-  defp parse_nx_type("f64"), do: {:f, 64}
-  defp parse_nx_type("f16"), do: {:f, 16}
-  defp parse_nx_type("bf16"), do: {:bf, 16}
-  defp parse_nx_type("s32"), do: {:s, 32}
-  defp parse_nx_type("s64"), do: {:s, 64}
-  defp parse_nx_type("s16"), do: {:s, 16}
-  defp parse_nx_type("s8"), do: {:s, 8}
-  defp parse_nx_type("u8"), do: {:u, 8}
-  defp parse_nx_type(_), do: {:f, 32}
 
   defp format_param_count(count) when count > 1_000_000 do
     "#{:erlang.float_to_binary(count / 1_000_000, decimals: 2)}M"

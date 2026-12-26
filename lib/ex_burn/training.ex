@@ -2,6 +2,10 @@ defmodule ExBurn.Training do
   @moduledoc """
   Training loop implementation for ExBurn models.
 
+  Internal responsibilities are decomposed into focused modules (e.g.
+  `ExBurn.Training.Optimizer`, `ExBurn.Training.Schedule`) while this module
+  remains the stable public API.
+
   Provides a flexible training loop with support for:
 
   - Mini-batch training with gradient computation
@@ -546,39 +550,8 @@ defmodule ExBurn.Training do
 
   # ── Learning Rate Scheduling ─────────────────────────────────────
 
-  defp apply_lr_schedule(%Model{} = model, nil, _epoch, _total), do: model
-
-  defp apply_lr_schedule(
-         %Model{optimizer_state: opt_state} = model,
-         {:step, base_lr, step_size, gamma},
-         epoch,
-         _total
-       ) do
-    exponent = div(epoch - 1, step_size)
-    new_lr = base_lr * :math.pow(gamma, exponent)
-    %{model | optimizer_state: Map.put(opt_state, :learning_rate, new_lr)}
-  end
-
-  defp apply_lr_schedule(
-         %Model{optimizer_state: opt_state} = model,
-         {:exponential, base_lr, gamma},
-         epoch,
-         _total
-       ) do
-    new_lr = base_lr * :math.pow(gamma, epoch - 1)
-    %{model | optimizer_state: Map.put(opt_state, :learning_rate, new_lr)}
-  end
-
-  defp apply_lr_schedule(
-         %Model{optimizer_state: opt_state} = model,
-         {:cosine, base_lr, min_lr},
-         epoch,
-         total
-       ) do
-    progress = (epoch - 1) / max(total - 1, 1)
-    new_lr = min_lr + 0.5 * (base_lr - min_lr) * (1.0 + :math.cos(:math.pi() * progress))
-    %{model | optimizer_state: Map.put(opt_state, :learning_rate, new_lr)}
-  end
+  defp apply_lr_schedule(model, schedule, epoch, total),
+    do: ExBurn.Training.Schedule.apply(model, schedule, epoch, total)
 
   # ── Epoch Training ───────────────────────────────────────────────
 
@@ -920,114 +893,7 @@ defmodule ExBurn.Training do
 
   # ── Optimizer Steps ──────────────────────────────────────────────
 
-  defp optimizer_step(
-         %Model{optimizer: :adam, optimizer_state: state, params: params} = model,
-         grads
-       ) do
-    t = state.t + 1
-    lr = state.learning_rate
-    beta1 = state.beta1
-    beta2 = state.beta2
-    epsilon = state.epsilon
-
-    # Update biased first and second moment estimates
-    {new_m, new_v, new_params} =
-      Enum.reduce(params, {state.m, state.v, %{}}, fn {key, param}, {m_acc, v_acc, p_acc} ->
-        grad = Map.get(grads, key, Nx.broadcast(Nx.tensor(0.0), Nx.shape(param)))
-
-        # m_t = beta1 * m_{t-1} + (1 - beta1) * g_t
-        m_t = Nx.add(Nx.multiply(beta1, Map.get(m_acc, key)), Nx.multiply(1.0 - beta1, grad))
-
-        # v_t = beta2 * v_{t-1} + (1 - beta2) * g_t^2
-        v_t =
-          Nx.add(
-            Nx.multiply(beta2, Map.get(v_acc, key)),
-            Nx.multiply(1.0 - beta2, Nx.multiply(grad, grad))
-          )
-
-        # Bias correction
-        m_hat = Nx.divide(m_t, 1.0 - :math.pow(beta1, t))
-        v_hat = Nx.divide(v_t, 1.0 - :math.pow(beta2, t))
-
-        # param_t = param_{t-1} - lr * m_hat / (sqrt(v_hat) + epsilon)
-        update = Nx.divide(m_hat, Nx.add(Nx.sqrt(v_hat), epsilon))
-        new_param = Nx.subtract(param, Nx.multiply(lr, update))
-
-        {Map.put(m_acc, key, m_t), Map.put(v_acc, key, v_t), Map.put(p_acc, key, new_param)}
-      end)
-
-    new_state = %{state | m: new_m, v: new_v, t: t}
-    %{model | params: new_params, optimizer_state: new_state}
-  end
-
-  defp optimizer_step(
-         %Model{optimizer: :sgd, optimizer_state: state, params: params} = model,
-         grads
-       ) do
-    lr = state.learning_rate
-    momentum = state.momentum
-    nesterov = Map.get(state, :nesterov, false)
-
-    {new_velocity, new_params} =
-      Enum.reduce(params, {state.velocity, %{}}, fn {key, param}, {vel_acc, p_acc} ->
-        grad = Map.get(grads, key, Nx.broadcast(Nx.tensor(0.0), Nx.shape(param)))
-
-        # v_t = momentum * v_{t-1} + grad
-        v_t = Nx.add(Nx.multiply(momentum, Map.get(vel_acc, key)), grad)
-
-        # Parameter update
-        {update, stored_v} =
-          if nesterov do
-            # Nesterov: param -= lr * (momentum * v_t + grad)
-            # v_t already = momentum * v_{t-1} + grad
-            # So: update = momentum * v_t + grad
-            nesterov_update = Nx.add(Nx.multiply(momentum, v_t), grad)
-            {nesterov_update, v_t}
-          else
-            # Standard momentum: param -= lr * v_t
-            {v_t, v_t}
-          end
-
-        new_param = Nx.subtract(param, Nx.multiply(lr, update))
-
-        {Map.put(vel_acc, key, stored_v), Map.put(p_acc, key, new_param)}
-      end)
-
-    new_state = %{state | velocity: new_velocity}
-    %{model | params: new_params, optimizer_state: new_state}
-  end
-
-  defp optimizer_step(
-         %Model{optimizer: :rmsprop, optimizer_state: state, params: params} = model,
-         grads
-       ) do
-    lr = state.learning_rate
-    decay = state.decay
-    epsilon = state.epsilon
-
-    {new_cache, new_params} =
-      Enum.reduce(params, {state.cache, %{}}, fn {key, param}, {cache_acc, p_acc} ->
-        grad = Map.get(grads, key, Nx.broadcast(Nx.tensor(0.0), Nx.shape(param)))
-
-        # cache_t = decay * cache_{t-1} + (1 - decay) * g_t^2
-        cache_t =
-          Nx.add(
-            Nx.multiply(decay, Map.get(cache_acc, key)),
-            Nx.multiply(1.0 - decay, Nx.multiply(grad, grad))
-          )
-
-        # param_t = param_{t-1} - lr * grad / (sqrt(cache_t) + epsilon)
-        update = Nx.divide(grad, Nx.add(Nx.sqrt(cache_t), epsilon))
-        new_param = Nx.subtract(param, Nx.multiply(lr, update))
-
-        {Map.put(cache_acc, key, cache_t), Map.put(p_acc, key, new_param)}
-      end)
-
-    new_state = %{state | cache: new_cache}
-    %{model | params: new_params, optimizer_state: new_state}
-  end
-
-  defp optimizer_step(%Model{} = model, _grads), do: model
+  defp optimizer_step(model, grads), do: ExBurn.Training.Optimizer.step(model, grads)
 
   # ── Row Gathering ────────────────────────────────────────────────
 

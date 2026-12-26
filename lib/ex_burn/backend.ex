@@ -227,15 +227,7 @@ defmodule ExBurn.Backend do
   end
 
   # Unary ops dispatched to the NIF (always f32).
-  @unary_nif_ops [
-    negate: :neg_tensor,
-    abs: :abs_tensor,
-    exp: :exp_tensor,
-    log: :log_tensor,
-    sqrt: :sqrt_tensor,
-    sigmoid: :sigmoid_tensor,
-    tanh: :tanh_tensor
-  ]
+  @unary_nif_ops ExBurn.Backend.Dispatch.unary_nif_ops()
 
   for {nx_op, nif} <- @unary_nif_ops do
     @impl true
@@ -276,25 +268,7 @@ defmodule ExBurn.Backend do
 
   # Ops computed via Nx round-trip (no direct NIF support yet).
   # Each entry: {callback name, arity, Nx function, error op tag}.
-  @nx_binary_ops [
-    atan2: :atan2,
-    min: :min,
-    max: :max,
-    bitwise_and: :bitwise_and,
-    bitwise_or: :bitwise_or,
-    bitwise_xor: :bitwise_xor,
-    left_shift: :left_shift,
-    right_shift: :right_shift,
-    equal: :equal,
-    not_equal: :not_equal,
-    greater: :greater,
-    less: :less,
-    greater_equal: :greater_equal,
-    less_equal: :less_equal,
-    logical_and: :logical_and,
-    logical_or: :logical_or,
-    logical_xor: :logical_xor
-  ]
+  @nx_binary_ops ExBurn.Backend.Dispatch.nx_binary_ops()
 
   for {nx_op, err_op} <- @nx_binary_ops do
     @impl true
@@ -315,38 +289,7 @@ defmodule ExBurn.Backend do
     end
   end
 
-  @nx_unary_ops [
-    acos: :acos,
-    acosh: :acosh,
-    asin: :asin,
-    asinh: :asinh,
-    atan: :atan,
-    atanh: :atanh,
-    cbrt: :cbrt,
-    ceil: :ceil,
-    conjugate: :conjugate,
-    cos: :cos,
-    cosh: :cosh,
-    erf: :erf,
-    erfc: :erfc,
-    erf_inv: :erf_inv,
-    expm1: :expm1,
-    floor: :floor,
-    log1p: :log1p,
-    rsqrt: :rsqrt,
-    sin: :sin,
-    sinh: :sinh,
-    tan: :tan,
-    bitwise_not: :bitwise_not,
-    round: :round,
-    sign: :sign,
-    count_leading_zeros: :count_leading_zeros,
-    population_count: :population_count,
-    real: :real,
-    imag: :imag,
-    is_nan: :is_nan,
-    is_infinity: :is_infinity
-  ]
+  @nx_unary_ops ExBurn.Backend.Dispatch.nx_unary_ops()
 
   for {nx_op, err_op} <- @nx_unary_ops do
     @impl true

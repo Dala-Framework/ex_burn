@@ -25,20 +25,23 @@ defmodule ExBurn.BurnBridge do
 
   alias ExBurn.Tensor, as: BT
   alias ExBurn.Error
+  alias ExBurn.Runtime
+
+  defp runtime!(op, args), do: Runtime.execute!(op, args)
 
   # ── Tensor Creation ──────────────────────────────────────────────
 
   @doc "Creates a tensor filled with zeros."
   @spec zeros([non_neg_integer()], BT.burn_type()) :: BT.t()
   def zeros(shape, type \\ :f32) do
-    ref = ExBurn.Nif.zeros_tensor(shape, Atom.to_string(type))
+    ref = runtime!(:zeros_tensor, [shape, Atom.to_string(type)])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @doc "Creates a tensor filled with ones."
   @spec ones([non_neg_integer()], BT.burn_type()) :: BT.t()
   def ones(shape, type \\ :f32) do
-    ref = ExBurn.Nif.ones_tensor(shape, Atom.to_string(type))
+    ref = runtime!(:ones_tensor, [shape, Atom.to_string(type)])
     %BT{ref: ref, shape: shape, type: type}
   end
 
@@ -68,7 +71,7 @@ defmodule ExBurn.BurnBridge do
     key = Nx.Random.key(System.os_time())
     {nx_tensor, _} = Nx.Random.uniform(key, low, high, shape: List.to_tuple(shape), type: nx_type)
     data = Nx.to_binary(nx_tensor)
-    ref = ExBurn.Nif.new_tensor(data, shape, Atom.to_string(type))
+    ref = runtime!(:new_tensor, [data, shape, Atom.to_string(type)])
     %BT{ref: ref, shape: shape, type: type}
   end
 
@@ -123,67 +126,67 @@ defmodule ExBurn.BurnBridge do
 
   @spec add(BT.t(), BT.t()) :: BT.t()
   def add(%BT{ref: ref_a, shape: shape, type: type}, %BT{ref: ref_b}) do
-    ref = ExBurn.Nif.add_tensor(ref_a, ref_b)
+    ref = runtime!(:add_tensor, [ref_a, ref_b])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec sub(BT.t(), BT.t()) :: BT.t()
   def sub(%BT{ref: ref_a, shape: shape, type: type}, %BT{ref: ref_b}) do
-    ref = ExBurn.Nif.sub_tensor(ref_a, ref_b)
+    ref = runtime!(:sub_tensor, [ref_a, ref_b])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec mul(BT.t(), BT.t()) :: BT.t()
   def mul(%BT{ref: ref_a, shape: shape, type: type}, %BT{ref: ref_b}) do
-    ref = ExBurn.Nif.mul_tensor(ref_a, ref_b)
+    ref = runtime!(:mul_tensor, [ref_a, ref_b])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec div(BT.t(), BT.t()) :: BT.t()
   def div(%BT{ref: ref_a, shape: shape, type: type}, %BT{ref: ref_b}) do
-    ref = ExBurn.Nif.div_tensor(ref_a, ref_b)
+    ref = runtime!(:div_tensor, [ref_a, ref_b])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec neg(BT.t()) :: BT.t()
   def neg(%BT{ref: ref, shape: shape, type: type}) do
-    ref = ExBurn.Nif.neg_tensor(ref)
+    ref = runtime!(:neg_tensor, [ref])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec abs(BT.t()) :: BT.t()
   def abs(%BT{ref: ref, shape: shape, type: type}) do
-    ref = ExBurn.Nif.abs_tensor(ref)
+    ref = runtime!(:abs_tensor, [ref])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec exp(BT.t()) :: BT.t()
   def exp(%BT{ref: ref, shape: shape, type: type}) do
-    ref = ExBurn.Nif.exp_tensor(ref)
+    ref = runtime!(:exp_tensor, [ref])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec log(BT.t()) :: BT.t()
   def log(%BT{ref: ref, shape: shape, type: type}) do
-    ref = ExBurn.Nif.log_tensor(ref)
+    ref = runtime!(:log_tensor, [ref])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec sqrt(BT.t()) :: BT.t()
   def sqrt(%BT{ref: ref, shape: shape, type: type}) do
-    ref = ExBurn.Nif.sqrt_tensor(ref)
+    ref = runtime!(:sqrt_tensor, [ref])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec sigmoid(BT.t()) :: BT.t()
   def sigmoid(%BT{ref: ref, shape: shape, type: type}) do
-    ref = ExBurn.Nif.sigmoid_tensor(ref)
+    ref = runtime!(:sigmoid_tensor, [ref])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec relu(BT.t()) :: BT.t()
   def relu(%BT{ref: ref, shape: shape, type: type}) do
-    ref = ExBurn.Nif.relu_tensor(ref)
+    ref = runtime!(:relu_tensor, [ref])
     %BT{ref: ref, shape: shape, type: type}
   end
 
@@ -191,7 +194,7 @@ defmodule ExBurn.BurnBridge do
 
   @spec matmul(BT.t(), BT.t()) :: BT.t()
   def matmul(%BT{ref: ref_a, shape: shape_a, type: type}, %BT{ref: ref_b, shape: shape_b}) do
-    ref = ExBurn.Nif.matmul_tensor(ref_a, ref_b)
+    ref = runtime!(:matmul_tensor, [ref_a, ref_b])
     out_shape = matmul_output_shape(shape_a, shape_b)
     %BT{ref: ref, shape: out_shape, type: type}
   end
@@ -201,7 +204,7 @@ defmodule ExBurn.BurnBridge do
     # The NIF transpose_tensor only supports 2D (swap dims 0 and 1).
     # For the general case, we convert to Nx, transpose, and convert back.
     if dim0 == 0 and dim1 == 1 do
-      ref = ExBurn.Nif.transpose_tensor(ref)
+      ref = runtime!(:transpose_tensor, [ref])
       new_shape = swap(shape, dim0, dim1)
       %BT{ref: ref, shape: new_shape, type: type}
     else
@@ -209,13 +212,13 @@ defmodule ExBurn.BurnBridge do
       nx_type = burn_type_to_nx_type(type)
 
       nx_tensor =
-        Nx.from_binary(ExBurn.Nif.tensor_to_binary(ref), nx_type)
+        Nx.from_binary(runtime!(:tensor_to_binary, [ref]), nx_type)
         |> Nx.reshape(List.to_tuple(shape))
 
       transposed = Nx.transpose(nx_tensor, axes: swap_axes(length(shape), dim0, dim1))
       data = Nx.to_binary(transposed)
       new_shape = Tuple.to_list(Nx.shape(transposed))
-      new_ref = ExBurn.Nif.new_tensor(data, new_shape, Atom.to_string(type))
+      new_ref = runtime!(:new_tensor, [data, new_shape, Atom.to_string(type)])
       %BT{ref: new_ref, shape: new_shape, type: type}
     end
   end
@@ -224,13 +227,13 @@ defmodule ExBurn.BurnBridge do
 
   @spec sum(BT.t(), [non_neg_integer()] | nil) :: BT.t()
   def sum(%BT{ref: ref, type: type}, _axes \\ nil) do
-    ref = ExBurn.Nif.sum_tensor(ref)
+    ref = runtime!(:sum_tensor, [ref])
     %BT{ref: ref, shape: [1], type: type}
   end
 
   @spec mean(BT.t(), [non_neg_integer()] | nil) :: BT.t()
   def mean(%BT{ref: ref, type: type}, _axes \\ nil) do
-    ref = ExBurn.Nif.mean_tensor(ref)
+    ref = runtime!(:mean_tensor, [ref])
     %BT{ref: ref, shape: [1], type: type}
   end
 
@@ -238,26 +241,26 @@ defmodule ExBurn.BurnBridge do
 
   @spec reshape(BT.t(), [non_neg_integer()]) :: BT.t()
   def reshape(%BT{ref: ref, type: type}, shape) do
-    ref = ExBurn.Nif.reshape_tensor(ref, shape)
+    ref = runtime!(:reshape_tensor, [ref, shape])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec softmax(BT.t(), integer()) :: BT.t()
   def softmax(%BT{ref: ref, shape: shape, type: type}, dim \\ -1) do
-    ref = ExBurn.Nif.softmax_tensor(ref, dim)
+    ref = runtime!(:softmax_tensor, [ref, dim])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec layer_norm(BT.t(), integer(), float()) :: BT.t()
   def layer_norm(%BT{ref: ref, shape: shape, type: type}, dim \\ -1, eps \\ 1.0e-5) do
-    ref = ExBurn.Nif.layer_norm_tensor(ref, dim, eps)
+    ref = runtime!(:layer_norm_tensor, [ref, dim, eps])
     %BT{ref: ref, shape: shape, type: type}
   end
 
   @spec dropout(BT.t(), float(), boolean()) :: BT.t()
   def dropout(%BT{ref: ref, shape: shape, type: type}, prob \\ 0.5, training \\ true) do
     if training do
-      ref = ExBurn.Nif.dropout(ref, prob)
+      ref = runtime!(:dropout, [ref, prob])
       %BT{ref: ref, shape: shape, type: type}
     else
       %BT{ref: ref, shape: shape, type: type}
@@ -270,14 +273,14 @@ defmodule ExBurn.BurnBridge do
   def cross_entropy(%BT{ref: ref_pred, type: type}, %BT{ref: ref_target}) do
     # Numerically stable cross-entropy via Burn operations
     # log_softmax(pred) then negative log-likelihood
-    ref = ExBurn.Nif.cross_entropy_loss(ref_pred, ref_target)
+    ref = runtime!(:cross_entropy_loss, [ref_pred, ref_target])
     %BT{ref: ref, shape: [1], type: type}
   end
 
   @spec mse(BT.t(), BT.t()) :: BT.t()
   def mse(%BT{ref: ref_pred, type: type}, %BT{ref: ref_target}) do
     # MSE = mean((pred - target)^2)
-    ref = ExBurn.Nif.mse_loss(ref_pred, ref_target)
+    ref = runtime!(:mse_loss, [ref_pred, ref_target])
     %BT{ref: ref, shape: [1], type: type}
   end
 
@@ -288,7 +291,7 @@ defmodule ExBurn.BurnBridge do
   """
   @spec gpu_available?() :: boolean()
   def gpu_available? do
-    ExBurn.Nif.gpu_available()
+    runtime!(:gpu_available, [])
   end
 
   @doc """
@@ -296,7 +299,7 @@ defmodule ExBurn.BurnBridge do
   """
   @spec device_name() :: String.t()
   def device_name do
-    ExBurn.Nif.device_name()
+    runtime!(:device_name, [])
   rescue
     _ -> "NIF not loaded"
   end
@@ -320,7 +323,7 @@ defmodule ExBurn.BurnBridge do
     # backend is built in, otherwise CPU) and always returns a valid tensor
     # resource — so refs stay usable for subsequent operations.
     try do
-      new_ref = ExBurn.Nif.to_gpu(ref)
+      new_ref = runtime!(:to_gpu, [ref])
       %BT{ref: new_ref, shape: shape, type: type}
     rescue
       _ ->
@@ -331,7 +334,7 @@ defmodule ExBurn.BurnBridge do
   @spec to_cpu(BT.t()) :: BT.t()
   def to_cpu(%BT{ref: ref, shape: shape, type: type}) do
     try do
-      new_ref = ExBurn.Nif.to_cpu(ref)
+      new_ref = runtime!(:to_cpu, [ref])
       %BT{ref: new_ref, shape: shape, type: type}
     rescue
       _ ->
@@ -355,7 +358,7 @@ defmodule ExBurn.BurnBridge do
   # ── Memory ───────────────────────────────────────────────────────
 
   @spec free(BT.t()) :: :ok
-  def free(%BT{ref: ref}), do: ExBurn.Nif.free_tensor(ref)
+  def free(%BT{ref: ref}), do: runtime!(:free_tensor, [ref])
 
   # ── Private Helpers ──────────────────────────────────────────────
 

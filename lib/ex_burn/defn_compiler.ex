@@ -439,7 +439,18 @@ defmodule ExBurn.Defn.Compiler do
 
     # Backend callbacks written for Nx dispatch expect %Nx.Tensor{} operands;
     # the evaluator produces bare %ExBurn.Backend{} structs — wrap them.
-    result = apply(mod, op, normalize_backend_args(call_args))
+    result =
+      try do
+        apply(mod, op, normalize_backend_args(call_args))
+      rescue
+        e in UndefinedFunctionError ->
+          reraise ExBurn.Error.exception(op: op, reason: {:unsupported_operation, e}),
+                  __STACKTRACE__
+
+        e in ExBurn.Error ->
+          reraise e, __STACKTRACE__
+      end
+
     {result, state}
   end
 

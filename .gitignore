@@ -26,3 +26,7 @@ ex_burn-*.tar
 .dexter.db*
 target
 .DS_Store
+
+# Compiled NIF binaries (build artifacts)
+/priv/native/
+
