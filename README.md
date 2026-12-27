@@ -31,7 +31,7 @@ Metal (iOS) / Vulkan (Android) / CUDA → GPU
 
 ## Status
 
-**Version 0.6.0 — Early Alpha**
+**Version 0.7.0 — Early Alpha**
 
 > ⚠️ **Note**: This library is in early development. The API may change
 > between minor versions. Not yet recommended for production use.

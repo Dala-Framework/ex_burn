@@ -309,12 +309,10 @@ defmodule ExBurn.Backend do
     end
   end
 
-  @impl true
   def logical_not(_out, %T{data: %__MODULE__{} = a}) do
     nx_fallback(:logical_not, fn -> Nx.logical_not(to_nx!(maybe_cast(a, :f32))) end)
   end
 
-  @impl true
   def logical_not(out, %T{} = a) do
     a = Nx.backend_transfer(a, __MODULE__)
     logical_not(out, a)
@@ -325,9 +323,11 @@ defmodule ExBurn.Backend do
   @nx_binary_ops ExBurn.Backend.Dispatch.nx_binary_ops()
 
   for {nx_op, err_op} <- @nx_binary_ops do
-    @impl true
-    def unquote(nx_op)(out, %T{data: %__MODULE__{} = a}, %T{data: %__MODULE__{} = b}) do
-      unquote(nx_op)(out, a, b)
+    if nx_op not in (@comparison_ops ++ @logical_ops) do
+      @impl true
+      def unquote(nx_op)(out, %T{data: %__MODULE__{} = a}, %T{data: %__MODULE__{} = b}) do
+        unquote(nx_op)(out, a, b)
+      end
     end
 
     @impl true

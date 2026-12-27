@@ -128,7 +128,7 @@ defmodule ExBurn.Training.Optimizer do
 
   def step(%Model{} = model, _grads), do: model
 
-  defp restore_frozen(new_params, original, nil), do: new_params
+  defp restore_frozen(new_params, _original, nil), do: new_params
 
   defp restore_frozen(new_params, original, frozen_layers) do
     Enum.reduce(new_params, new_params, fn {k, _v}, acc ->

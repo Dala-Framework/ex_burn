@@ -98,7 +98,7 @@ defmodule ExBurn.CubeclBridge do
   """
   @spec init(backend(), keyword()) :: {:ok, context()} | {:error, String.t()}
   def init(backend, _opts \\ []) do
-    with true <- cubecl_loaded?() || {:error, "ExCubecl is not available"},
+    with true <- cubecl_loaded?(),
          {:ok, _selected} <- select_runtime(backend) do
       {:ok, make_ref()}
     else

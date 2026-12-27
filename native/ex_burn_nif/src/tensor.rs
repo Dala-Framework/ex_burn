@@ -31,25 +31,25 @@ pub fn tensor_to_bytes(t: &BurnTensor) -> (Vec<usize>, String, Vec<u8>) {
     match t {
         BurnTensor::F32x1(t) => {
             let dims: Vec<usize> = t.shape().dims::<1>().to_vec();
-            let vals: Vec<f32> = t.to_data().into_vec().unwrap_or_default();
+            let vals: Vec<f32> = t.to_data().try_into_vec::<f32>().unwrap_or_default();
             let bytes: Vec<u8> = vals.iter().flat_map(|v| v.to_le_bytes()).collect();
             (dims, "f32".into(), bytes)
         }
         BurnTensor::F32x2(t) => {
             let dims: Vec<usize> = t.shape().dims::<2>().to_vec();
-            let vals: Vec<f32> = t.to_data().into_vec().unwrap_or_default();
+            let vals: Vec<f32> = t.to_data().try_into_vec::<f32>().unwrap_or_default();
             let bytes: Vec<u8> = vals.iter().flat_map(|v| v.to_le_bytes()).collect();
             (dims, "f32".into(), bytes)
         }
         BurnTensor::F32x3(t) => {
             let dims: Vec<usize> = t.shape().dims::<3>().to_vec();
-            let vals: Vec<f32> = t.to_data().into_vec().unwrap_or_default();
+            let vals: Vec<f32> = t.to_data().try_into_vec::<f32>().unwrap_or_default();
             let bytes: Vec<u8> = vals.iter().flat_map(|v| v.to_le_bytes()).collect();
             (dims, "f32".into(), bytes)
         }
         BurnTensor::F32x4(t) => {
             let dims: Vec<usize> = t.shape().dims::<4>().to_vec();
-            let vals: Vec<f32> = t.to_data().into_vec().unwrap_or_default();
+            let vals: Vec<f32> = t.to_data().try_into_vec::<f32>().unwrap_or_default();
             let bytes: Vec<u8> = vals.iter().flat_map(|v| v.to_le_bytes()).collect();
             (dims, "f32".into(), bytes)
         }

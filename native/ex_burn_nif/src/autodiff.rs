@@ -35,7 +35,7 @@ fn nif_grad_tensor(
                 Some(g) => match t.grad(g) {
                     Some(grad) => {
                         let data = grad.to_data();
-                        let vals: Vec<f32> = data.into_vec().unwrap_or_default();
+                        let vals: Vec<f32> = data.try_into_vec::<f32>().unwrap_or_default();
                         let dev = device();
                         BurnTensor::F32x1(Tensor::<1>::from_floats(vals.as_slice(), &dev))
                     }
@@ -55,7 +55,7 @@ fn nif_grad_tensor(
                 Some(g) => match t.grad(g) {
                     Some(grad) => {
                         let data = grad.to_data();
-                        let vals: Vec<f32> = data.into_vec().unwrap_or_default();
+                        let vals: Vec<f32> = data.try_into_vec::<f32>().unwrap_or_default();
                         let dev = device();
                         let dims = tensor.shape.clone();
                         BurnTensor::F32x2(Tensor::<2>::from_data(

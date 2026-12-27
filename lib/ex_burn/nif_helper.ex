@@ -104,7 +104,6 @@ defmodule ExBurn.NifHelper do
     case Runtime.execute(:free_tensor, [ref]) do
       {:ok, value} -> value
       {:error, %ExBurn.Error{reason: reason}} -> {:error, reason}
-      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -119,7 +118,6 @@ defmodule ExBurn.NifHelper do
     case Runtime.execute(:backward_tensor, [a]) do
       {:ok, value} -> value
       {:error, %ExBurn.Error{reason: reason}} -> {:error, normalize_reason(reason)}
-      {:error, reason} -> {:error, normalize_reason(reason)}
     end
   end
 
@@ -149,7 +147,6 @@ defmodule ExBurn.NifHelper do
     case Runtime.execute(op, args) do
       {:ok, result} -> {:ok, result}
       {:error, %ExBurn.Error{reason: reason}} -> {:error, normalize_reason(reason)}
-      {:error, reason} -> {:error, normalize_reason(reason)}
     end
   end
 

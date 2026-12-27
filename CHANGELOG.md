@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.0]
 
 ### Added
 - **Nx backend interop**: `ExBurn.Backend` supports cross-backend `backend_copy`/`backend_transfer` via binary interchange (including `Nx.BinaryBackend`) and implements `to_batched/3` with Nx leftover semantics (`:repeat`/`:discard`).
@@ -16,9 +16,11 @@
 - `ExBurn.Defn.Compiler` stores constants/parameters as f32 consistently (matching NIF storage) to avoid dtype-mismatch failures in defn-compiled paths.
 - Backend binary/unary dispatch accepts mixed raw/wrapped ExBurn tensor structs for evaluator/defn interop robustness.
 - Nx.Serving integration covered by batched serving regression tests; existing `build/2`/`run/2` API remains callable.
+- Updated `ex_cubecl` lock to 0.9.0 for runtime selection/info API compatibility.
 
 ### Fixed
 - Removed tracked compiled NIF artifact from Git index (`priv/native/ex_burn_nif.so`) and rely on existing `/priv/native/` ignore rule.
+- Resolved Elixir compiler warnings (unused defaults/variables, bitstring size pins, unreachable error clauses, duplicate backend clauses, invalid `@impl` callbacks) and Rust deprecation warnings in the Burn 0.22 NIF code.
 
 ## [0.6.0]
 

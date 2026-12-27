@@ -103,11 +103,11 @@ fn nif_concat_tensor(
     let dev = device();
     let mut all_vals: Vec<f32> = Vec::with_capacity(total_len);
     if let BurnTensor::F32x1(inner) = &a.tensor {
-        let vals: Vec<f32> = inner.to_data().into_vec().unwrap_or_default();
+        let vals: Vec<f32> = inner.to_data().try_into_vec::<f32>().unwrap_or_default();
         all_vals.extend(vals);
     }
     if let BurnTensor::F32x1(inner) = &b.tensor {
-        let vals: Vec<f32> = inner.to_data().into_vec().unwrap_or_default();
+        let vals: Vec<f32> = inner.to_data().try_into_vec::<f32>().unwrap_or_default();
         all_vals.extend(vals);
     }
     let result = BurnTensor::F32x1(Tensor::<1>::from_floats(all_vals.as_slice(), &dev));

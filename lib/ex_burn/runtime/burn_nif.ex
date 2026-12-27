@@ -195,7 +195,7 @@ defmodule ExBurn.Runtime.BurnNif do
     ok(fun, fn -> apply(ExBurn.Nif, fun, args) end, args)
   end
 
-  defp ok(op, fun, args \\ []) do
+  defp ok(op, fun, args) do
     {:ok, fun.()}
   rescue
     e in ExBurn.Error ->

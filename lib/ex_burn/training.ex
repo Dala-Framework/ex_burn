@@ -693,7 +693,7 @@ defmodule ExBurn.Training do
 
     grad_data =
       Enum.map(0..(n - 1), fn i ->
-        <<_before::binary-size(i * 4), current_val::float-32-little, _after::binary>> =
+        <<_before::binary-size(^i * 4), current_val::float-32-little, _after::binary>> =
           flat_binary
 
         # f(x + eps)
@@ -747,7 +747,7 @@ defmodule ExBurn.Training do
 
         grad_data =
           Enum.map(0..(n - 1), fn i ->
-            <<_before::binary-size(i * 4), current_val::float-32-little, _after::binary>> =
+            <<_before::binary-size(^i * 4), current_val::float-32-little, _after::binary>> =
               flat_binary
 
             # Only need f(x + eps) since we already have f(x)
@@ -838,7 +838,9 @@ defmodule ExBurn.Training do
   # Loss computation for numerical gradients goes through Model.compute_loss/3.
 
   defp binary_replace(binary, offset, replacement) do
-    <<before::binary-size(offset), _::binary-size(byte_size(replacement)), rest::binary>> = binary
+    <<before::binary-size(^offset), _::binary-size(byte_size(^replacement)), rest::binary>> =
+      binary
+
     before <> replacement <> rest
   end
 
