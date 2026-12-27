@@ -37,6 +37,28 @@ defmodule ExBurn.NifHelper do
   def sigmoid_tensor(a), do: call(:sigmoid_tensor, [a])
   def tanh_tensor(a), do: call(:tanh_tensor, [a])
   def relu_tensor(a), do: call(:relu_tensor, [a])
+  def silu_tensor(a), do: call(:silu_tensor, [a])
+  def mish_tensor(a), do: call(:mish_tensor, [a])
+  def log_sigmoid_tensor(a), do: call(:log_sigmoid_tensor, [a])
+
+  def hard_tanh_tensor(a, min_val \\ -1.0, max_val \\ 1.0),
+    do: call(:hard_tanh_tensor, [a, min_val, max_val])
+
+  def threshold_tensor(a, threshold, value), do: call(:threshold_tensor, [a, threshold, value])
+
+  def rrelu_tensor(a, lower \\ 0.125, upper \\ 1.0 / 3.0, training \\ false),
+    do: call(:rrelu_tensor, [a, lower, upper, training])
+
+  def hypot_tensor(a, b), do: call(:hypot_tensor, [a, b])
+
+  def cosine_similarity(a, b, dim \\ -1, eps \\ 1.0e-8),
+    do: call(:cosine_similarity, [a, b, dim, eps])
+
+  def pairwise_distance(a, b, p \\ 2.0, eps \\ 1.0e-6, keepdim \\ false),
+    do: call(:pairwise_distance, [a, b, p, eps, keepdim])
+
+  def triplet_margin_loss(anchor, positive, negative, margin \\ 1.0, p \\ 2.0, eps \\ 1.0e-6),
+    do: call(:triplet_margin_loss, [anchor, positive, negative, margin, p, eps])
 
   # ── Reductions ───────────────────────────────────────────────────
 

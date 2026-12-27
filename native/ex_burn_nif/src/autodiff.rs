@@ -1,24 +1,13 @@
-use rustler::{Binary, ResourceArc};
-use std::borrow::Cow;
-
-use burn::prelude::ElementConversion;
+use rustler::ResourceArc;
 use burn::prelude::TensorData;
-use burn::tensor::Tensor;
-
-use crate::{device, B, BurnTensor, TensorResource, build_resource, make_tensor_from_bytes, tensor_to_bytes, wrap_tensor};
+use burn::tensor::{Gradients, Tensor};
+use crate::{device, wrap_tensor, BurnTensor, TensorResource};
 use std::cell::RefCell;
-use burn::tensor::backend::AutodiffBackend;
-
-type GradientsType = <B as AutodiffBackend>::Gradients;
 
 thread_local! {
-    static LAST_GRADIENTS: RefCell<Option<GradientsType>> = const { RefCell::new(None) };
+    static LAST_GRADIENTS: RefCell<Option<Gradients>> = const { RefCell::new(None) };
 }
 
-// ── Autodiff / Backward ────────────────────────────────────────-
-
-/// Triggers backward pass on a scalar tensor and stores gradients
-/// in a thread-local for subsequent grad() calls.
 #[rustler::nif]
 fn nif_backward_tensor(a: ResourceArc<TensorResource>) -> rustler::Atom {
     if let BurnTensor::F32x1(t) = &a.tensor {
@@ -29,7 +18,6 @@ fn nif_backward_tensor(a: ResourceArc<TensorResource>) -> rustler::Atom {
             });
         }
     }
-
     rustler::types::atom::ok()
 }
 
@@ -49,18 +37,18 @@ fn nif_grad_tensor(
                         let data = grad.to_data();
                         let vals: Vec<f32> = data.into_vec().unwrap_or_default();
                         let dev = device();
-                        BurnTensor::F32x1(Tensor::<B, 1>::from_floats(vals.as_slice(), &dev))
+                        BurnTensor::F32x1(Tensor::<1>::from_floats(vals.as_slice(), &dev))
                     }
                     None => {
                         let dev = device();
                         let n: usize = tensor.shape.iter().product();
-                        BurnTensor::F32x1(Tensor::<B, 1>::zeros([n], &dev))
+                        BurnTensor::F32x1(Tensor::<1>::zeros([n], &dev))
                     }
                 },
                 None => {
                     let dev = device();
                     let n: usize = tensor.shape.iter().product();
-                    BurnTensor::F32x1(Tensor::<B, 1>::zeros([n], &dev))
+                    BurnTensor::F32x1(Tensor::<1>::zeros([n], &dev))
                 }
             },
             BurnTensor::F32x2(t) => match grads {
@@ -70,7 +58,7 @@ fn nif_grad_tensor(
                         let vals: Vec<f32> = data.into_vec().unwrap_or_default();
                         let dev = device();
                         let dims = tensor.shape.clone();
-                        BurnTensor::F32x2(Tensor::<B, 2>::from_data(
+                        BurnTensor::F32x2(Tensor::<2>::from_data(
                             TensorData::new(vals, dims),
                             &dev,
                         ))
@@ -78,13 +66,13 @@ fn nif_grad_tensor(
                     None => {
                         let dev = device();
                         let [rows, cols]: [usize; 2] = tensor.shape.to_vec().try_into().unwrap();
-                        BurnTensor::F32x2(Tensor::<B, 2>::zeros([rows, cols], &dev))
+                        BurnTensor::F32x2(Tensor::<2>::zeros([rows, cols], &dev))
                     }
                 },
                 None => {
                     let dev = device();
                     let [rows, cols]: [usize; 2] = tensor.shape.to_vec().try_into().unwrap();
-                    BurnTensor::F32x2(Tensor::<B, 2>::zeros([rows, cols], &dev))
+                    BurnTensor::F32x2(Tensor::<2>::zeros([rows, cols], &dev))
                 }
             },
             _ => panic!("grad_tensor only supports 1D/2D f32 tensors"),
@@ -92,5 +80,3 @@ fn nif_grad_tensor(
     });
     wrap_tensor(grad_tensor)
 }
-
-// ═══════════════════════════════════════════════════════════════════

@@ -56,6 +56,8 @@ Metal (iOS) / Vulkan (Android) / CUDA → GPU
 | Model summary | ✅ Implemented |
 | Device management (CPU↔GPU) | ✅ Implemented |
 | Nx.Serving | ✅ Implemented |
+| Nx backend interop (BinaryBackend transfer/copy, `to_batched`) | ✅ Implemented |
+| Nx.LinAlg (feasible ops: norm/dot-adjacent; unsupported decompositions raise) | ⚠️ Partial |
 | CUDA backend | ✅ Implemented |
 | Precompiled NIF binaries | 🚧 Planned |
 | Autodiff gradients | 🚧 Planned |
@@ -422,10 +424,17 @@ RUSTLER_NIF_CARGO_FEATURES=cuda mix compile
 On systems without the requested GPU hardware, the NIF automatically falls
 back to the NdArray (CPU) backend at runtime.
 
-Check CUDA availability from Elixir:
+Extended ops (Burn 0.22.x): `hypot`, `silu`/`swish`, `mish`, `log_sigmoid`, `hard_tanh`, `threshold`, `rrelu` (NIF + BurnBridge).
+
+Parameter groups / multi-optimizer (Elixir training): configure via `ExBurn.Model.configure_param_groups/3`.
+LoRA/QLoRA (minimal): `ExBurn.Lora` config/apply API (QLoRA currently capability-gated/unsupported). Graph capture: `ExBurn.GraphCapture` (capability-gated; returns unsupported error when unavailable).
+
+Check runtime/CUDA availability from Elixir:
 
 ```elixir
-ExBurn.cuda_available?()   # true if NVIDIA GPU detected
+ExBurn.cuda_available?()   # runtime responsiveness (ExCubecl 0.9.0 option B)
+ExBurn.runtime_info()      # active ExCubecl runtime/backend info
+ExBurn.select_runtime(:cpu) # select ExCubecl runtime/backend
 ExBurn.device_name()       # "CUDA (NVIDIA GPU)" or "NdArray (CPU)"
 ExBurn.device_info()       # full device info map
 ```

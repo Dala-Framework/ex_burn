@@ -1,5 +1,25 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Nx backend interop**: `ExBurn.Backend` supports cross-backend `backend_copy`/`backend_transfer` via binary interchange (including `Nx.BinaryBackend`) and implements `to_batched/3` with Nx leftover semantics (`:repeat`/`:discard`).
+- **Nx.LinAlg (feasible paths)**: added comparison/logical backend ops and defn-compiler constant handling needed for representative Nx.LinAlg workflows (e.g. L1 norm / dot-adjacent paths) on ExBurn; unsupported solver/decomposition ops continue to raise explicit `ExBurn.Error` capability boundaries.
+- **ExCubecl runtime API**: `ExBurn.runtime_info/0` and `ExBurn.select_runtime/1` wrappers, with `CubeclBridge.init/2` selecting the requested runtime/backend and runtime-aware availability/device reporting aligned with ExCubecl 0.9.0 semantics.
+- **Burn 0.22.1 native runtime**: upgraded native Burn crates to 0.22.1 and adapted NIF/runtime code to the Burn 0.22 API.
+- **Extended tensor/NN ops**: added Burn 0.22.x-backed ops (including `hypot`, `silu`/`swish`, `mish`, `log_sigmoid`, `hard_tanh`, `threshold`, `rrelu` and related loss/distance helpers) through NIF and Elixir APIs.
+- **LoRA/QLoRA (minimal/capability-gated)**: added `ExBurn.Lora` config/apply API; unsupported QLoRA paths return explicit capability errors.
+- **Training parameter groups / multi-optimizer (Elixir training)**: support for per-parameter-group optimizer configuration.
+- **Graph capture (capability-gated)**: added `ExBurn.GraphCapture` API with explicit unsupported behavior when unavailable.
+
+### Changed
+- `ExBurn.Defn.Compiler` stores constants/parameters as f32 consistently (matching NIF storage) to avoid dtype-mismatch failures in defn-compiled paths.
+- Backend binary/unary dispatch accepts mixed raw/wrapped ExBurn tensor structs for evaluator/defn interop robustness.
+- Nx.Serving integration covered by batched serving regression tests; existing `build/2`/`run/2` API remains callable.
+
+### Fixed
+- Removed tracked compiled NIF artifact from Git index (`priv/native/ex_burn_nif.so`) and rely on existing `/priv/native/` ignore rule.
+
 ## [0.6.0]
 
 ### Fixed

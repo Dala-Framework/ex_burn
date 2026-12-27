@@ -33,8 +33,11 @@ defmodule ExBurn.Backend do
   - Tensors are stored as opaque NIF references on the Rust side
   - Data is serialized as binary (f32 little-endian) for NIF calls
   - The backend struct holds the NIF reference, shape, and type
+  - Cross-backend copy/transfer is supported via binary interchange (for example `Nx.BinaryBackend`)
+  - `to_batched/3` supports Nx batching workflows, including leftover repeat/discard semantics
+  - Pointer interop (`from_pointer`/`to_pointer`) remains unsupported and raises `ExBurn.Error`
   - For performance-critical paths, use `ExBurn.BurnBridge` directly
-  - All public callbacks raise `ExBurn.Error` on failure
+  - All unsupported public callbacks raise `ExBurn.Error` on failure
   """
 
   @behaviour Nx.Backend
@@ -216,6 +219,21 @@ defmodule ExBurn.Backend do
       end
     end
 
+    @impl true
+    def unquote(nx_op)(out, %__MODULE__{} = a, %__MODULE__{} = b) do
+      unquote(nx_op)(out, wrap_data_tensor(a), wrap_data_tensor(b))
+    end
+
+    @impl true
+    def unquote(nx_op)(out, %__MODULE__{} = a, %T{data: %__MODULE__{}} = b) do
+      unquote(nx_op)(out, wrap_data_tensor(a), b)
+    end
+
+    @impl true
+    def unquote(nx_op)(out, %T{data: %__MODULE__{}} = a, %__MODULE__{} = b) do
+      unquote(nx_op)(out, a, wrap_data_tensor(b))
+    end
+
     # Fallback: one side may be a scalar/constant on the default backend.
     # Convert both sides to this backend, then dispatch to the NIF path.
     @impl true
@@ -243,6 +261,11 @@ defmodule ExBurn.Backend do
     end
 
     @impl true
+    def unquote(nx_op)(out, %__MODULE__{} = a) do
+      unquote(nx_op)(out, wrap_data_tensor(a))
+    end
+
+    @impl true
     def unquote(nx_op)(out, %T{} = a) do
       a = Nx.backend_transfer(a, __MODULE__)
       unquote(nx_op)(out, a)
@@ -264,6 +287,37 @@ defmodule ExBurn.Backend do
 
       Nx.subtract(nx_a, Nx.multiply(truncated, nx_b))
     end)
+  end
+
+  # Comparison/logical ops (binary fallback, no new NIF kernels).
+  @comparison_ops [:equal, :not_equal, :greater, :less, :greater_equal, :less_equal]
+  @logical_ops [:logical_and, :logical_or, :logical_xor]
+
+  for op <- @comparison_ops ++ @logical_ops do
+    @impl true
+    def unquote(op)(_out, %T{data: %__MODULE__{} = a}, %T{data: %__MODULE__{} = b}) do
+      nx_fallback(unquote(op), fn ->
+        apply(Nx, unquote(op), [to_nx!(maybe_cast(a, :f32)), to_nx!(maybe_cast(b, :f32))])
+      end)
+    end
+
+    @impl true
+    def unquote(op)(out, %T{} = a, %T{} = b) do
+      a = Nx.backend_transfer(a, __MODULE__)
+      b = Nx.backend_transfer(b, __MODULE__)
+      unquote(op)(out, a, b)
+    end
+  end
+
+  @impl true
+  def logical_not(_out, %T{data: %__MODULE__{} = a}) do
+    nx_fallback(:logical_not, fn -> Nx.logical_not(to_nx!(maybe_cast(a, :f32))) end)
+  end
+
+  @impl true
+  def logical_not(out, %T{} = a) do
+    a = Nx.backend_transfer(a, __MODULE__)
+    logical_not(out, a)
   end
 
   # Ops computed via Nx round-trip (no direct NIF support yet).
@@ -607,6 +661,13 @@ defmodule ExBurn.Backend do
   @impl true
   @spec concatenate(Nx.Tensor.t(), [t()], non_neg_integer()) :: t()
   def concatenate(_out, tensors, axis) do
+    tensors =
+      Enum.map(tensors, fn
+        %T{data: %__MODULE__{} = data} -> data
+        %__MODULE__{} = data -> data
+        other -> other
+      end)
+
     all_f32 = Enum.map(tensors, &maybe_cast(&1, :f32))
     one_dimensional? = Enum.all?(all_f32, &(length(&1.shape) == 1))
 
@@ -668,14 +729,23 @@ defmodule ExBurn.Backend do
 
   @impl true
   @spec select(Nx.Tensor.t(), t(), t(), t()) :: t()
-  def select(_out, %T{data: %__MODULE__{} = pred}, %T{data: %__MODULE__{} = on_true}, %T{
+  def select(out, %T{data: %__MODULE__{} = pred}, %T{data: %__MODULE__{} = on_true}, %T{
         data: %__MODULE__{} = on_false
       }) do
-    # Exact semantics via Nx (the previous arithmetic encoding only worked
-    # for 0/1 float predicates of identical shapes).
+    select(out, pred, on_true, on_false)
+  end
+
+  def select(_out, %__MODULE__{} = pred, %__MODULE__{} = on_true, %__MODULE__{} = on_false) do
     nx_fallback(:select, fn ->
       Nx.select(to_nx!(pred), to_nx!(on_true), to_nx!(on_false))
     end)
+  end
+
+  def select(out, pred, on_true, on_false) do
+    pred = ensure_backend_data(pred)
+    on_true = ensure_backend_data(on_true)
+    on_false = ensure_backend_data(on_false)
+    select(out, pred, on_true, on_false)
   end
 
   # ── Random ───────────────────────────────────────────────────────
@@ -903,13 +973,50 @@ defmodule ExBurn.Backend do
 
   @impl true
   @spec backend_copy(t(), atom(), keyword()) :: t()
-  def backend_copy(%T{data: %__MODULE__{}} = t, _backend, _opts), do: t
-  def backend_copy(%__MODULE__{} = data, _backend, _opts), do: data
+  def backend_copy(%T{data: %__MODULE__{}} = t, backend, opts) do
+    if same_backend?(backend) do
+      t
+    else
+      t
+      |> to_binary_tensor()
+      |> then(fn binary_tensor -> Nx.BinaryBackend.backend_copy(binary_tensor, backend, opts) end)
+    end
+  end
+
+  def backend_copy(%__MODULE__{} = data, backend, opts) do
+    tensor = wrap_data_tensor(data)
+
+    if same_backend?(backend) do
+      data
+    else
+      case backend_copy(tensor, backend, opts) do
+        %T{data: data} -> data
+        other -> other
+      end
+    end
+  end
 
   @impl true
   @spec backend_transfer(t(), atom(), keyword()) :: t()
-  def backend_transfer(%T{data: %__MODULE__{}} = t, _backend, _opts), do: t
-  def backend_transfer(%__MODULE__{} = data, _backend, _opts), do: data
+  def backend_transfer(%T{data: %__MODULE__{}} = t, backend, opts) do
+    if same_backend?(backend) do
+      t
+    else
+      copied = backend_copy(t, backend, opts)
+      :ok = backend_deallocate(t.data)
+      copied
+    end
+  end
+
+  def backend_transfer(%__MODULE__{} = data, backend, opts) do
+    if same_backend?(backend) do
+      data
+    else
+      copied = backend_copy(data, backend, opts)
+      :ok = backend_deallocate(data)
+      copied
+    end
+  end
 
   @impl true
   @spec backend_deallocate(t()) :: :ok
@@ -919,7 +1026,83 @@ defmodule ExBurn.Backend do
 
   @impl true
   @spec to_batched(Nx.Tensor.t(), t(), keyword()) :: Enumerable.t()
-  def to_batched(_out, _tensor, _opts), do: not_implemented(:to_batched)
+  def to_batched(out, %__MODULE__{} = data, opts) do
+    to_batched(out, wrap_data_tensor(data), opts)
+  end
+
+  def to_batched(out, %T{} = tensor, opts) do
+    leftover = Keyword.get(opts, :leftover, :repeat)
+
+    case Nx.shape(tensor) do
+      {} ->
+        [tensor]
+
+      shape ->
+        batch_size = elem(out.shape, 0)
+        axis_size = elem(shape, 0)
+
+        if batch_size <= 0 do
+          raise ArgumentError, "expected batch_size to be positive, got: #{inspect(batch_size)}"
+        end
+
+        full_count = div(axis_size, batch_size)
+        remainder = rem(axis_size, batch_size)
+
+        full_batches =
+          for i <- 0..(full_count - 1)//1, full_count > 0 do
+            start = i * batch_size
+            batch_tensor(tensor, start, batch_size, shape)
+          end
+
+        batches =
+          if remainder == 0 do
+            full_batches
+          else
+            partial = batch_tensor(tensor, full_count * batch_size, remainder, shape)
+
+            case leftover do
+              :repeat when full_count > 0 ->
+                pad_count = batch_size - remainder
+                pad = batch_tensor(tensor, 0, pad_count, shape)
+                full_batches ++ [concat_batches(partial, pad, batch_size, shape)]
+
+              :discard ->
+                full_batches
+
+              _ ->
+                full_batches ++ [partial]
+            end
+          end
+
+        case batches do
+          [] -> [batch_tensor(tensor, 0, axis_size, shape)]
+          _ -> batches
+        end
+    end
+  end
+
+  defp batch_tensor(tensor, start, len, shape) do
+    sliced = Nx.slice_along_axis(tensor, start, len, axis: 0)
+    sliced = normalize_tensor_result(sliced)
+    names = List.duplicate(nil, tuple_size(shape))
+    %{sliced | names: names}
+  end
+
+  defp concat_batches(%T{} = a, %T{} = b, _batch_size, _shape) do
+    Nx.concatenate([a, b], axis: 0) |> normalize_tensor_result()
+  end
+
+  defp ensure_backend_data(%__MODULE__{} = data), do: data
+  defp ensure_backend_data(%T{data: %__MODULE__{} = data}), do: data
+
+  defp ensure_backend_data(%T{} = t),
+    do: t |> Nx.backend_transfer(__MODULE__) |> ensure_backend_data()
+
+  defp normalize_tensor_result(%T{} = t), do: t
+
+  defp normalize_tensor_result(%__MODULE__{} = data) do
+    wrap_data_tensor(data)
+  end
 
   # Raises a structured error for callbacks that have no implementation.
   # Returning wrong data silently is worse than failing loudly.
@@ -994,6 +1177,26 @@ defmodule ExBurn.Backend do
   end
 
   # ── Private Helpers ──────────────────────────────────────────────
+
+  defp same_backend?(__MODULE__), do: true
+  defp same_backend?({backend, _opts}) when is_atom(backend), do: same_backend?(backend)
+  defp same_backend?(_), do: false
+
+  defp wrap_data_tensor(%__MODULE__{shape: shape, type: type} = data) do
+    %T{
+      data: data,
+      shape: List.to_tuple(shape),
+      type: burn_to_nx_type(type),
+      names: List.duplicate(nil, length(shape))
+    }
+  end
+
+  defp to_binary_tensor(%T{data: %__MODULE__{} = data} = t) do
+    case Nif.tensor_to_binary(data.ref) do
+      {:ok, binary} -> %{t | data: %Nx.BinaryBackend{state: binary}}
+      {:error, reason} -> raise Error, op: :backend_transfer, reason: reason
+    end
+  end
 
   @spec nx_to_burn_type(Nx.Type.t()) :: BT.burn_type()
   defp nx_to_burn_type(_type) do

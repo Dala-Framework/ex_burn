@@ -72,7 +72,26 @@ defmodule ExBurn do
   end
 
   @doc """
+  Returns active ExCubecl runtime/backend information.
+  """
+  @spec runtime_info() :: {:ok, map()} | {:error, String.t()}
+  def runtime_info do
+    ExBurn.CubeclBridge.runtime_info()
+  end
+
+  @doc """
+  Selects the active ExCubecl runtime/backend.
+  """
+  @spec select_runtime(atom() | String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def select_runtime(runtime) do
+    ExBurn.CubeclBridge.select_runtime(runtime)
+  end
+
+  @doc """
   Checks whether an NVIDIA CUDA GPU is available.
+
+  Note: with ExCubecl 0.9.0 runtime semantics (option B), this reflects
+  runtime responsiveness/NIF-loaded availability, not CUDA hardware probing.
   """
   @spec cuda_available?() :: boolean()
   def cuda_available? do
@@ -102,14 +121,21 @@ defmodule ExBurn do
   @spec summary() :: String.t()
   def summary do
     device = device_name()
-    gpu? = cuda_available?()
+    runtime_available? = ExBurn.CubeclBridge.available?()
     backends = ExBurn.CubeclBridge.available_backends()
+
+    runtime =
+      case runtime_info() do
+        {:ok, info} -> Map.get(info, :runtime, Map.get(info, "runtime", "unknown"))
+        {:error, _} -> "unavailable"
+      end
 
     """
     ExBurn v#{version()}
     ──────────────────────────────
     Device: #{device}
-    GPU: #{if gpu?, do: "available", else: "not available"}
+    Runtime: #{runtime}
+    Runtime available: #{runtime_available?}
     Backends: #{Enum.map_join(backends, ", ", &Atom.to_string/1)}
     """
     |> String.trim()

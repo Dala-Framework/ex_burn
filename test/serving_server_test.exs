@@ -91,6 +91,26 @@ defmodule ExBurn.ServingServerTest do
     end
 
     @tag :nif
+    test "build/2 and Nx.Serving.run handle batched ExBurn inference" do
+      serving = ExBurn.Serving.build(compiled_model(), batch_size: 2, batch_timeout: 10)
+      batch = Nx.Batch.stack([sample(0), sample(1)])
+
+      result = Nx.Serving.run(serving, batch)
+
+      assert Nx.shape(result) == {2, 2}
+      assert Nx.type(result) == {:f, 32}
+      assert Enum.all?(Nx.to_flat_list(result), &is_float/1)
+    end
+
+    @tag :nif
+    test "run/2 uses a prebuilt serving for batch inputs" do
+      serving = ExBurn.Serving.new(compiled_model(), batch_size: 2, batch_timeout: 10)
+      result = ExBurn.Serving.run(serving, Nx.Batch.stack([sample(2), sample(3)]))
+
+      assert Nx.shape(result) == {2, 2}
+    end
+
+    @tag :nif
     test "run/2 delegates to the pre-built serving" do
       wrapper = ExBurn.Serving.new(compiled_model(), batch_size: 2)
       refute is_nil(wrapper.serving)

@@ -29,6 +29,16 @@ defmodule ExBurn.Runtime.BurnNif do
     :sigmoid_tensor,
     :tanh_tensor,
     :relu_tensor,
+    :silu_tensor,
+    :mish_tensor,
+    :log_sigmoid_tensor,
+    :hard_tanh_tensor,
+    :threshold_tensor,
+    :rrelu_tensor,
+    :hypot_tensor,
+    :cosine_similarity,
+    :pairwise_distance,
+    :triplet_margin_loss,
     :sum_tensor,
     :mean_tensor,
     :max_tensor,
@@ -105,6 +115,29 @@ defmodule ExBurn.Runtime.BurnNif do
   defp do_handle(:sigmoid_tensor, [a]), do: nif(:sigmoid_tensor, [a])
   defp do_handle(:tanh_tensor, [a]), do: nif(:tanh_tensor, [a])
   defp do_handle(:relu_tensor, [a]), do: nif(:relu_tensor, [a])
+  defp do_handle(:silu_tensor, [a]), do: nif(:silu_tensor, [a])
+  defp do_handle(:mish_tensor, [a]), do: nif(:mish_tensor, [a])
+  defp do_handle(:log_sigmoid_tensor, [a]), do: nif(:log_sigmoid_tensor, [a])
+
+  defp do_handle(:hard_tanh_tensor, [a, min_val, max_val]),
+    do: nif(:hard_tanh_tensor, [a, min_val, max_val])
+
+  defp do_handle(:threshold_tensor, [a, threshold, value]),
+    do: nif(:threshold_tensor, [a, threshold, value])
+
+  defp do_handle(:rrelu_tensor, [a, lower, upper, training]),
+    do: nif(:rrelu_tensor, [a, lower, upper, training])
+
+  defp do_handle(:hypot_tensor, [a, b]), do: nif(:hypot_tensor, [a, b])
+
+  defp do_handle(:cosine_similarity, [a, b, dim, eps]),
+    do: nif(:cosine_similarity, [a, b, dim, eps])
+
+  defp do_handle(:pairwise_distance, [a, b, p, eps, keepdim]),
+    do: nif(:pairwise_distance, [a, b, p, eps, keepdim])
+
+  defp do_handle(:triplet_margin_loss, [anchor, positive, negative, margin, p, eps]),
+    do: nif(:triplet_margin_loss, [anchor, positive, negative, margin, p, eps])
 
   # -- Reductions ------------------------------------------------------------
 

@@ -113,7 +113,7 @@ defmodule ExBurn.GapClosureTest do
   describe "cubecl kernel execution" do
     @tag :nif
     test "execute auto-allocates output and runs a real single-input kernel" do
-      {:ok, ctx} = ExBurn.CubeclBridge.init(:metal)
+      {:ok, ctx} = ExBurn.CubeclBridge.init(:cpu)
 
       with {:ok, in_buf} <- ExBurn.CubeclBridge.allocate_gpu(ctx, [2], :f32) do
         result = ExBurn.CubeclBridge.execute(ctx, :relu, [in_buf])
@@ -126,7 +126,7 @@ defmodule ExBurn.GapClosureTest do
 
     @tag :nif
     test "execute reports kernel-level failures as error strings" do
-      {:ok, ctx} = ExBurn.CubeclBridge.init(:metal)
+      {:ok, ctx} = ExBurn.CubeclBridge.init(:cpu)
 
       with {:ok, in_buf} <- ExBurn.CubeclBridge.allocate_gpu(ctx, [2], :f32),
            {:ok, out_buf} <- ExBurn.CubeclBridge.allocate_gpu(ctx, [2], :f32) do

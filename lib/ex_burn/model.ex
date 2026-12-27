@@ -227,6 +227,18 @@ defmodule ExBurn.Model do
   @spec optimizer(t()) :: atom()
   def optimizer(%__MODULE__{optimizer: optimizer}), do: optimizer
 
+  @doc """
+  Configures parameter groups with per-group optimizer settings (scope C).
+
+  `optimizers` is a map of group name => spec map with `:keys`, `:optimizer`, and `:learning_rate`.
+  """
+  @spec configure_param_groups(t(), map(), keyword()) :: t()
+  def configure_param_groups(%__MODULE__{} = model, optimizers, opts \\ [])
+      when is_map(optimizers) do
+    state = ExBurn.Training.Optimizer.init_grouped_state(model.params, optimizers, opts)
+    %{model | optimizer: :multi, optimizer_state: state}
+  end
+
   @doc "Returns the model's weight decay coefficient."
   @spec weight_decay(t()) :: float()
   def weight_decay(%__MODULE__{weight_decay: wd}), do: wd

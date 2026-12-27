@@ -119,9 +119,10 @@ defmodule ExBurn.MainEdgeCaseTest do
       assert summary =~ "Device:"
     end
 
-    test "contains GPU info" do
+    test "contains runtime info" do
       summary = ExBurn.summary()
-      assert summary =~ "GPU:"
+      assert summary =~ "Runtime:"
+      assert summary =~ "Runtime available:"
     end
 
     test "contains backends info" do

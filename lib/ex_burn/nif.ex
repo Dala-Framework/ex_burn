@@ -167,6 +167,30 @@ defmodule ExBurn.Nif do
 
   def dropout(tensor, prob), do: nif_dropout(tensor, prob)
 
+  # ── Extended Ops (Burn 0.22.x) ──────────────────────────────────
+
+  def hypot_tensor(a, b), do: nif_hypot_tensor(a, b)
+  def silu_tensor(a), do: nif_silu_tensor(a)
+  def swish_tensor(a), do: silu_tensor(a)
+  def mish_tensor(a), do: nif_mish_tensor(a)
+  def log_sigmoid_tensor(a), do: nif_log_sigmoid_tensor(a)
+
+  def hard_tanh_tensor(a, min_val \\ -1.0, max_val \\ 1.0),
+    do: nif_hard_tanh_tensor(a, min_val, max_val)
+
+  def threshold_tensor(a, threshold, value), do: nif_threshold_tensor(a, threshold, value)
+
+  def rrelu_tensor(a, lower \\ 0.125, upper \\ 1.0 / 3.0, training \\ false),
+    do: nif_rrelu_tensor(a, lower, upper, training)
+
+  def cosine_similarity(a, b, dim \\ -1, eps \\ 1.0e-8), do: nif_cosine_similarity(a, b, dim, eps)
+
+  def pairwise_distance(a, b, p \\ 2.0, eps \\ 1.0e-6, keepdim \\ false),
+    do: nif_pairwise_distance(a, b, p, eps, keepdim)
+
+  def triplet_margin_loss(anchor, positive, negative, margin \\ 1.0, p \\ 2.0, eps \\ 1.0e-6),
+    do: nif_triplet_margin_loss(anchor, positive, negative, margin, p, eps)
+
   # ── Raw NIF entry points (registered in Rust) ────────────────────
 
   @doc """
@@ -219,4 +243,16 @@ defmodule ExBurn.Nif do
   def nif_cross_entropy_loss(_pred, _target), do: :erlang.nif_error(:nif_not_loaded)
   def nif_mse_loss(_pred, _target), do: :erlang.nif_error(:nif_not_loaded)
   def nif_dropout(_tensor, _prob), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_hypot_tensor(_a, _b), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_silu_tensor(_a), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_mish_tensor(_a), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_log_sigmoid_tensor(_a), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_hard_tanh_tensor(_a, _min_val, _max_val), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_threshold_tensor(_a, _threshold, _value), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_rrelu_tensor(_a, _lower, _upper, _training), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_cosine_similarity(_a, _b, _dim, _eps), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_pairwise_distance(_a, _b, _p, _eps, _keepdim), do: :erlang.nif_error(:nif_not_loaded)
+
+  def nif_triplet_margin_loss(_anchor, _positive, _negative, _margin, _p, _eps),
+    do: :erlang.nif_error(:nif_not_loaded)
 end

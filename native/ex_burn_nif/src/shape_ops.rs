@@ -1,11 +1,8 @@
-use rustler::{Binary, ResourceArc};
-use std::borrow::Cow;
+use rustler::ResourceArc;
 
-use burn::prelude::ElementConversion;
-use burn::prelude::TensorData;
 use burn::tensor::Tensor;
 
-use crate::{device, B, BurnTensor, TensorResource, build_resource, make_tensor_from_bytes, tensor_to_bytes, wrap_tensor};
+use crate::{device, BurnTensor, TensorResource, wrap_tensor};
 // ── Shape Manipulation ────────────────────────────────────────────
 
 #[rustler::nif]
@@ -113,7 +110,7 @@ fn nif_concat_tensor(
         let vals: Vec<f32> = inner.to_data().into_vec().unwrap_or_default();
         all_vals.extend(vals);
     }
-    let result = BurnTensor::F32x1(Tensor::<B, 1>::from_floats(all_vals.as_slice(), &dev));
+    let result = BurnTensor::F32x1(Tensor::<1>::from_floats(all_vals.as_slice(), &dev));
     wrap_tensor(result)
 }
 

@@ -45,7 +45,7 @@ defmodule ExBurn.CubeclBridgeMemoryTest do
 
   describe "compile_kernel/3" do
     test "returns ok or error tuple" do
-      {:ok, ctx} = ExBurn.CubeclBridge.init(:metal)
+      {:ok, ctx} = ExBurn.CubeclBridge.init(:cpu)
       result = ExBurn.CubeclBridge.compile_kernel(ctx, :add)
       assert match?({:ok, _}, result) or match?({:error, _}, result)
     end

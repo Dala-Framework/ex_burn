@@ -527,10 +527,11 @@ defmodule ExBurn.Defn.Compiler do
 
   defp constant_to_burn(ans, constant) do
     shape = Tuple.to_list(Nx.shape(ans))
-    type = nx_type_to_burn_type(Nx.type(ans))
+    _nx_type = nx_type_to_burn_type(Nx.type(ans))
+    type = :f32
 
     # Replicate the scalar to fill the shape — the Rust side validates
-    # byte size against the declared shape.
+    # byte size against the declared shape. The NIF stores f32 only.
     data =
       <<constant * 1.0::float-32-native>>
       |> :binary.copy(max(Enum.product(shape), 1))
@@ -543,7 +544,8 @@ defmodule ExBurn.Defn.Compiler do
 
   defp nx_tensor_to_burn(%Nx.Tensor{} = tensor) do
     shape = Tuple.to_list(Nx.shape(tensor))
-    type = nx_type_to_burn_type(Nx.type(tensor))
+    _nx_type = nx_type_to_burn_type(Nx.type(tensor))
+    type = :f32
 
     # Cast to f32 (value-preserving) since the NIF stores f32 only.
     data =

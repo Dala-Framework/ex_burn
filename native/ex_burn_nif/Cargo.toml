@@ -13,20 +13,24 @@ name = "ex_burn_nif"
 crate-type = ["cdylib"]
 
 [features]
-default = []
-cuda = ["burn/cuda"]
-metal = ["burn/metal"]
-vulkan = ["burn/vulkan"]
+default = ["ndarray","autodiff"]
+ndarray = ["burn/ndarray", "burn-ndarray"]
+cuda = ["burn/cuda", "burn-cubecl"]
+metal = ["burn/metal", "burn-cubecl"]
+vulkan = ["burn/vulkan", "burn-cubecl"]
+wgpu = ["burn/wgpu", "burn-cubecl"]
+autodiff = ["burn/autodiff"]
 
 [dependencies]
 rustler = "=0.37.4"
 
 # Burn deep learning framework
-burn = { version = "=0.21.0", features = ["cubecl"], default-features = false }
-burn-cubecl = "=0.21.0"
-burn-autodiff = "=0.21.0"
-burn-tensor = "=0.21.0"
-burn-ndarray = "=0.21.0"
+burn = { version = "=0.22.1", default-features = false }
+burn-autodiff = "=0.22.1"
+burn-tensor = "=0.22.1"
+burn-ndarray = { version = "=0.22.1", optional = true }
+# GPU deps (only when a GPU feature is enabled)
+burn-cubecl = { version = "=0.22.1", optional = true }
 
 # Random number generation for dropout
 rand = "0.8"

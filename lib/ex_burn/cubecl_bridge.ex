@@ -2,44 +2,33 @@ defmodule ExBurn.CubeclBridge do
   @moduledoc """
   Bridge to ExCubecl for GPU execution via Burn's CubeCL backend.
 
-  ⚠️ **EXPERIMENTAL**: This module is a placeholder for future GPU
-  acceleration via the ExCubecl library. The API is unstable and may
-  change without notice. GPU operations are not yet fully integrated
-  with the ExBurn tensor pipeline.
+  ⚠️ **EXPERIMENTAL**: This module is a bridge for CubeCL/ExCubecl
+  acceleration. The API is unstable and may change without notice.
 
   CubeCL (Compute Unified Backend for Compute Language) is Burn's
-  GPU compute abstraction layer that supports:
+  GPU compute abstraction layer. ExCubecl 0.9.0 provides CPU fallback
+  by default and selectable runtimes/backends (`:cpu`, `:wgpu`, `:cuda`,
+  `:metal`, `:rocm`) when compiled/enabled.
 
-  - **CUDA** (NVIDIA GPUs)
-  - **Metal** (Apple GPUs — iOS, macOS)
-  - **Vulkan** (Android, Linux, Windows)
-  - **WebGPU** (Browser-based GPU)
-  - **ROCm** (AMD GPUs)
-
-  This module delegates to the ExCubecl library (v0.4.0) for all GPU
+  This module delegates to the ExCubecl library for GPU/runtime
   operations. ExCubecl buffers (opaque references) are used for GPU
   memory throughout.
 
   ## Usage
 
-      # Check if a GPU is available
+      # Check runtime responsiveness (option B: includes CPU fallback)
       if ExBurn.CubeclBridge.available?() do
-        # Initialize the GPU context
-        {:ok, ctx} = ExBurn.CubeclBridge.init(:metal)
+        # Select a runtime/backend and initialize context
+        {:ok, "cpu"} = ExBurn.CubeclBridge.select_runtime(:cpu)
+        {:ok, ctx} = ExBurn.CubeclBridge.init(:cpu)
 
-        # Check device capabilities
+        # Inspect runtime and device capabilities
+        {:ok, runtime} = ExBurn.CubeclBridge.runtime_info()
         caps = ExBurn.CubeclBridge.device_capabilities(ctx)
 
         # Allocate GPU buffer and run a kernel
         {:ok, buf} = ExBurn.CubeclBridge.allocate_gpu(ctx, [4, 4], :f32)
         {:ok, result} = ExBurn.CubeclBridge.execute(ctx, :add, [buf, buf])
-
-        # Pipeline for multi-kernel execution
-        {:ok, pid} = ExBurn.CubeclBridge.pipeline()
-        :ok = ExBurn.CubeclBridge.pipeline_add(pid, :add, [buf, buf], buf)
-        :ok = ExBurn.CubeclBridge.pipeline_add(pid, :relu, [buf], buf)
-        {:ok, commands} = ExBurn.CubeclBridge.pipeline_run(pid)
-        :ok = ExBurn.CubeclBridge.pipeline_free(pid)
       end
   """
 
@@ -57,17 +46,50 @@ defmodule ExBurn.CubeclBridge do
   # ── Initialization ───────────────────────────────────────────────
 
   @doc """
-  Checks whether a GPU device is available via ExCubecl.
+  Checks whether the ExCubecl runtime is responsive.
+
+  This reflects ExCubecl 0.9.0 runtime responsiveness (NIF/runtime usable),
+  including CPU fallback, not GPU-hardware presence.
   """
   @spec available?() :: boolean()
   def available?, do: cubecl_loaded?() and ExCubecl.available?()
+
+  @doc """
+  Returns active ExCubecl runtime/backend information.
+  """
+  @spec runtime_info() :: {:ok, map()} | {:error, String.t()}
+  def runtime_info do
+    if cubecl_loaded?() do
+      case ExCubecl.runtime_info() do
+        {:ok, info} -> {:ok, info}
+        {:error, reason} -> {:error, to_string(reason)}
+      end
+    else
+      {:error, "ExCubecl is not available"}
+    end
+  end
+
+  @doc """
+  Selects the active ExCubecl runtime/backend.
+  """
+  @spec select_runtime(atom() | String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def select_runtime(runtime) do
+    if cubecl_loaded?() do
+      case ExCubecl.select_runtime(runtime) do
+        {:ok, selected} -> {:ok, selected}
+        {:error, reason} -> {:error, to_string(reason)}
+      end
+    else
+      {:error, "ExCubecl is not available"}
+    end
+  end
 
   @doc """
   Initializes a GPU compute context for the given backend.
 
   ## Parameters
 
-    * `backend` — The GPU backend to use (`:cuda`, `:metal`, `:vulkan`, `:wgpu`, `:rocm`)
+    * `backend` — The runtime/backend to select (`:cpu`, `:cuda`, `:metal`, `:vulkan`, `:wgpu`, `:rocm`)
     * `opts` — Options (currently unused, reserved for future use)
 
   ## Returns
@@ -75,11 +97,13 @@ defmodule ExBurn.CubeclBridge do
     `{:ok, context}` on success, `{:error, reason}` on failure.
   """
   @spec init(backend(), keyword()) :: {:ok, context()} | {:error, String.t()}
-  def init(_backend, _opts \\ []) do
-    if cubecl_loaded?() and ExCubecl.available?() do
+  def init(backend, _opts \\ []) do
+    with true <- cubecl_loaded?() || {:error, "ExCubecl is not available"},
+         {:ok, _selected} <- select_runtime(backend) do
       {:ok, make_ref()}
     else
-      {:error, "No GPU device available (ExCubecl not loaded or no device)"}
+      false -> {:error, "ExCubecl is not available"}
+      {:error, reason} -> {:error, to_string(reason)}
     end
   end
 
@@ -87,31 +111,39 @@ defmodule ExBurn.CubeclBridge do
   Returns the capabilities of the GPU device.
   """
   # The context is accepted for API symmetry but unused: capabilities come
-  # from ExCubecl's global device info.
+  # from ExCubecl's global device/runtime info.
   @spec device_capabilities(term()) :: map()
   def device_capabilities(_ctx) do
+    runtime =
+      case runtime_info() do
+        {:ok, info} -> info
+        {:error, _} -> %{}
+      end
+
     case ExCubecl.device_info() do
       {:ok, info} ->
+        %{
+          max_workgroup_size: 1024,
+          max_shared_memory: 32 * 1024,
+          supports_f16: true,
+          supports_f32: true,
+          supports_int8: true
+        }
+        |> Map.merge(runtime)
+        |> Map.merge(info)
+
+      {:error, _} ->
         Map.merge(
           %{
             max_workgroup_size: 1024,
             max_shared_memory: 32 * 1024,
             supports_f16: true,
             supports_f32: true,
-            supports_int8: true
+            supports_int8: true,
+            device_name: "unknown"
           },
-          info
+          runtime
         )
-
-      {:error, _} ->
-        %{
-          max_workgroup_size: 1024,
-          max_shared_memory: 32 * 1024,
-          supports_f16: true,
-          supports_f32: true,
-          supports_int8: true,
-          device_name: "unknown"
-        }
     end
   end
 
@@ -513,27 +545,53 @@ defmodule ExBurn.CubeclBridge do
   @doc """
   Returns a list of available GPU backends on this system.
 
-  Delegates to ExCubecl availability checks and platform detection.
-  On Linux/Windows with NVIDIA hardware, `:cuda` is included.
-  On macOS, `:metal` is included.
+  Uses ExCubecl runtime information when available, falling back to
+  platform heuristics for older ExCubecl builds.
   """
   @spec available_backends() :: [backend()]
   def available_backends do
-    if cubecl_loaded?() and ExCubecl.available?() do
-      []
-      |> append_if(cuda_detected?(), :cuda)
-      |> append_if(metal_detected?(), :metal)
-      |> append_if(vulkan_detected?(), :vulkan)
-    else
-      []
+    cond do
+      not cubecl_loaded?() ->
+        []
+
+      true ->
+        case runtime_info() do
+          {:ok, info} ->
+            info
+            |> Map.get(:compiled_backends, Map.get(info, "compiled_backends", []))
+            |> Enum.flat_map(&backend_atom/1)
+
+          {:error, _} ->
+            if ExCubecl.available?() do
+              []
+              |> append_if(cuda_detected?(), :cuda)
+              |> append_if(metal_detected?(), :metal)
+              |> append_if(vulkan_detected?(), :vulkan)
+            else
+              []
+            end
+        end
     end
   end
+
+  defp backend_atom("cuda"), do: [:cuda]
+  defp backend_atom("metal"), do: [:metal]
+  defp backend_atom("vulkan"), do: [:vulkan]
+  defp backend_atom("wgpu"), do: [:wgpu]
+  defp backend_atom("rocm"), do: [:rocm]
+  defp backend_atom("cpu"), do: []
+  defp backend_atom(:cuda), do: [:cuda]
+  defp backend_atom(:metal), do: [:metal]
+  defp backend_atom(:vulkan), do: [:vulkan]
+  defp backend_atom(:wgpu), do: [:wgpu]
+  defp backend_atom(:rocm), do: [:rocm]
+  defp backend_atom(_), do: []
 
   defp append_if(list, true, item), do: list ++ [item]
   defp append_if(list, false, _item), do: list
 
   @doc """
-  Returns a human-readable summary of the GPU device.
+  Returns a human-readable summary of the GPU/CubeCL runtime.
 
   ## Example
 
@@ -543,13 +601,20 @@ defmodule ExBurn.CubeclBridge do
   def device_summary do
     backends = available_backends()
 
-    if backends == [] do
-      "No GPU available"
+    runtime =
+      case runtime_info() do
+        {:ok, info} -> info
+        {:error, _} -> %{}
+      end
+
+    if not available?() do
+      "No CubeCL runtime available"
     else
-      caps =
-        if match?({:ok, _}, init(hd(backends))), do: device_capabilities(hd(backends)), else: %{}
+      caps = device_capabilities(make_ref())
 
       info = [
+        "Runtime: #{Map.get(runtime, :runtime, Map.get(caps, :runtime, "unknown"))}",
+        "Backend: #{Map.get(runtime, :backend, Map.get(caps, :backend, "unknown"))}",
         "GPU Backends: #{Enum.map_join(backends, ", ", &Atom.to_string/1)}",
         "Device: #{Map.get(caps, :device_name, "Unknown")}",
         "Max Workgroup Size: #{Map.get(caps, :max_workgroup_size, "N/A")}",
@@ -563,14 +628,14 @@ defmodule ExBurn.CubeclBridge do
   end
 
   @doc """
-  Checks whether an NVIDIA CUDA GPU is available on this system.
+  Checks CUDA availability using ExCubecl runtime responsiveness.
 
-  First checks via ExCubecl if available, then falls back to
-  platform-specific heuristics (nvidia-smi on Linux/Windows).
+  This follows option B: runtime responsiveness/NIF-loaded semantics, not
+  GPU-hardware probing.
   """
   @spec cuda_available?() :: boolean()
   def cuda_available? do
-    cuda_detected?()
+    available?()
   end
 
   # ── Private Helpers ──────────────────────────────────────────────

@@ -668,8 +668,7 @@ defmodule ExBurn.BackendCallbacksTest do
         {:fft, 3},
         {:sort, 3},
         {:argsort, 3},
-        {:triangular_solve, 4},
-        {:to_batched, 3}
+        {:triangular_solve, 4}
       ]
 
       for {fun, arity} <- raising do
@@ -686,11 +685,41 @@ defmodule ExBurn.BackendCallbacksTest do
 
   describe "backend transfer callbacks" do
     @tag :nif
-    test "copy and transfer return the same struct unchanged" do
-      data = bt([1.0]).data
+    test "copy to Nx.BinaryBackend preserves values and leaves source usable" do
+      t = Nx.tensor([1.0, 2.0, 3.0], backend: ExBurn.Backend)
+      copied = Nx.backend_copy(t, Nx.BinaryBackend)
 
-      assert B.backend_copy(data, Nx.BinaryBackend, []) == data
-      assert B.backend_transfer(data, Nx.BinaryBackend, []) == data
+      assert copied.data.__struct__ == Nx.BinaryBackend
+      assert Nx.to_flat_list(copied) == [1.0, 2.0, 3.0]
+      assert Nx.to_flat_list(t) == [1.0, 2.0, 3.0]
+    end
+
+    @tag :nif
+    test "transfer to Nx.BinaryBackend preserves values" do
+      t = Nx.tensor([1.5, -2.5], backend: ExBurn.Backend)
+      transferred = Nx.backend_transfer(t, Nx.BinaryBackend)
+
+      assert transferred.data.__struct__ == Nx.BinaryBackend
+      assert Nx.to_flat_list(transferred) == [1.5, -2.5]
+    end
+
+    @tag :nif
+    test "transfer from Nx.BinaryBackend to ExBurn preserves values" do
+      t = Nx.tensor([1.0, 2.0, 3.0], backend: Nx.BinaryBackend)
+      moved = Nx.backend_transfer(t, ExBurn.Backend)
+
+      assert %ExBurn.Backend{} = moved.data
+      assert Nx.to_flat_list(moved) == [1.0, 2.0, 3.0]
+    end
+
+    @tag :nif
+    test "copy from Nx.BinaryBackend to ExBurn preserves values" do
+      t = Nx.tensor([[1.0, 2.0], [3.0, 4.0]], backend: Nx.BinaryBackend)
+      copied = Nx.backend_copy(t, ExBurn.Backend)
+
+      assert %ExBurn.Backend{} = copied.data
+      assert Nx.to_flat_list(copied) == [1.0, 2.0, 3.0, 4.0]
+      assert Nx.shape(copied) == {2, 2}
     end
 
     @tag :nif
@@ -710,6 +739,48 @@ defmodule ExBurn.BackendCallbacksTest do
         |> Nx.backend_transfer(ExBurn.Backend)
 
       assert Nx.to_flat_list(restored) == [1.5, -2.5]
+    end
+  end
+
+  describe "to_batched" do
+    @tag :nif
+    test "splits evenly along leading axis" do
+      t = Nx.tensor([[1.0], [2.0], [3.0], [4.0]], backend: ExBurn.Backend)
+      batches = Nx.to_batched(t, 2) |> Enum.to_list()
+
+      assert length(batches) == 2
+      assert Enum.map(batches, &Nx.shape/1) == [{2, 1}, {2, 1}]
+      assert Enum.map(batches, &Nx.to_flat_list/1) == [[1.0, 2.0], [3.0, 4.0]]
+    end
+
+    @tag :nif
+    test "handles leftover elements using Nx default repeat behavior" do
+      t =
+        Nx.tensor([[0.0, 1.0], [2.0, 3.0], [4.0, 5.0], [6.0, 7.0], [8.0, 9.0]],
+          backend: ExBurn.Backend
+        )
+
+      [first, second, third] = Nx.to_batched(t, 2) |> Enum.to_list()
+
+      assert Nx.shape(first) == {2, 2}
+      assert Nx.shape(second) == {2, 2}
+      assert Nx.shape(third) == {2, 2}
+      assert Nx.to_flat_list(first) == [0.0, 1.0, 2.0, 3.0]
+      assert Nx.to_flat_list(second) == [4.0, 5.0, 6.0, 7.0]
+      assert Nx.to_flat_list(third) == [8.0, 9.0, 0.0, 1.0]
+    end
+
+    @tag :nif
+    test "can discard leftover elements" do
+      t =
+        Nx.tensor([[0.0, 1.0], [2.0, 3.0], [4.0, 5.0], [6.0, 7.0], [8.0, 9.0]],
+          backend: ExBurn.Backend
+        )
+
+      batches = Nx.to_batched(t, 2, leftover: :discard) |> Enum.to_list()
+
+      assert length(batches) == 2
+      assert Enum.map(batches, &Nx.to_flat_list/1) == [[0.0, 1.0, 2.0, 3.0], [4.0, 5.0, 6.0, 7.0]]
     end
   end
 

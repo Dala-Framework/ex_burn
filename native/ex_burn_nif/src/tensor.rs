@@ -3,18 +3,17 @@
 use rustler::ResourceArc;
 use std::panic::{RefUnwindSafe, UnwindSafe};
 
-use burn::prelude::ElementConversion;
 use burn::prelude::TensorData;
 use burn::tensor::Tensor;
 
-use crate::{device, B};
+use crate::device;
 
 #[derive(Clone)]
 pub enum BurnTensor {
-    F32x1(Tensor<B, 1>),
-    F32x2(Tensor<B, 2>),
-    F32x3(Tensor<B, 3>),
-    F32x4(Tensor<B, 4>),
+    F32x1(Tensor<1>),
+    F32x2(Tensor<2>),
+    F32x3(Tensor<3>),
+    F32x4(Tensor<4>),
 }
 
 pub struct TensorResource {
@@ -69,10 +68,10 @@ pub fn make_f32_tensor(vals: &[f32], shape: &[usize]) -> BurnTensor {
     let dims: Vec<usize> = padded[..rank].to_vec();
     let data = TensorData::new(vals.to_vec(), dims);
     match rank {
-        1 => BurnTensor::F32x1(Tensor::<B, 1>::from_data(data, &dev).require_grad()),
-        2 => BurnTensor::F32x2(Tensor::<B, 2>::from_data(data, &dev).require_grad()),
-        3 => BurnTensor::F32x3(Tensor::<B, 3>::from_data(data, &dev).require_grad()),
-        4 => BurnTensor::F32x4(Tensor::<B, 4>::from_data(data, &dev).require_grad()),
+        1 => BurnTensor::F32x1(Tensor::<1>::from_data(data, &dev).require_grad()),
+        2 => BurnTensor::F32x2(Tensor::<2>::from_data(data, &dev).require_grad()),
+        3 => BurnTensor::F32x3(Tensor::<3>::from_data(data, &dev).require_grad()),
+        4 => BurnTensor::F32x4(Tensor::<4>::from_data(data, &dev).require_grad()),
         _ => panic!("tensor_from_bytes: unsupported rank {}", rank),
     }
 }

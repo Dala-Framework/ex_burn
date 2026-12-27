@@ -1,11 +1,8 @@
 use rustler::{Binary, ResourceArc};
-use std::borrow::Cow;
 
-use burn::prelude::ElementConversion;
-use burn::prelude::TensorData;
 use burn::tensor::Tensor;
 
-use crate::{device, B, BurnTensor, TensorResource, build_resource, make_tensor_from_bytes, tensor_to_bytes, wrap_tensor};
+use crate::{device, BurnTensor, TensorResource, build_resource, make_tensor_from_bytes, tensor_to_bytes, wrap_tensor};
 // ── Tensor Creation ───────────────────────────────────────────────
 
 #[rustler::nif]
@@ -53,7 +50,7 @@ fn nif_ones_tensor(shape: Vec<usize>, dtype: String) -> ResourceArc<TensorResour
 #[rustler::nif]
 fn nif_eye_tensor(size: usize, _type: String) -> ResourceArc<TensorResource> {
     let dev = device();
-    let t = Tensor::<B, 2>::eye(size, &dev);
+    let t = Tensor::<2>::eye(size, &dev);
     build_resource(BurnTensor::F32x2(t), vec![size, size], "f32".into())
 }
 
@@ -62,7 +59,7 @@ fn nif_iota_tensor(shape: Vec<usize>, axis: usize, _type: String) -> ResourceArc
     let dev = device();
     let n = shape.get(axis).copied().unwrap_or(1);
     let vals: Vec<f32> = (0..n).map(|i| i as f32).collect();
-    let t = Tensor::<B, 1>::from_floats(vals.as_slice(), &dev);
+    let t = Tensor::<1>::from_floats(vals.as_slice(), &dev);
     build_resource(BurnTensor::F32x1(t), vec![n], "f32".into())
 }
 

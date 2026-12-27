@@ -134,14 +134,16 @@ Key functions:
 
 ### 6. ExCubecl Integration
 
-ExBurn uses [ExCubecl](https://hex.pm/packages/ex_cubecl) v0.5+ as its GPU compute runtime:
+ExBurn uses [ExCubecl](https://hex.pm/packages/ex_cubecl) v0.9+ as its GPU compute runtime:
 
+- **Runtime Selection**: `ExCubecl.runtime_info/0` / `select_runtime/1` expose active backend/runtime (CPU fallback by default)
 - **GPU Buffers**: `ExCubecl.buffer/3` creates GPU-resident buffers with automatic GC
 - **Kernel Execution**: `ExCubecl.run_kernel/4` dispatches CubeCL kernels
 - **Pipelines**: Chain multiple GPU kernels without CPU round-trips
 - **Async Commands**: Non-blocking GPU execution with `submit/poll/wait`
 
-`ExBurn.CubeclBridge` wraps ExCubecl with a higher-level API.
+`ExBurn.CubeclBridge` wraps ExCubecl with a higher-level API and exposes
+`runtime_info/0`, `select_runtime/1`, and runtime-responsive availability checks.
 
 ## Tensor Representation
 

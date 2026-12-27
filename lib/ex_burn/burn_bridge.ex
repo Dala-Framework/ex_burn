@@ -190,6 +190,102 @@ defmodule ExBurn.BurnBridge do
     %BT{ref: ref, shape: shape, type: type}
   end
 
+  @spec silu(BT.t()) :: BT.t()
+  def silu(%BT{ref: ref, shape: shape, type: type}) do
+    ref = runtime!(:silu_tensor, [ref])
+    %BT{ref: ref, shape: shape, type: type}
+  end
+
+  @spec swish(BT.t()) :: BT.t()
+  def swish(tensor), do: silu(tensor)
+
+  @spec mish(BT.t()) :: BT.t()
+  def mish(%BT{ref: ref, shape: shape, type: type}) do
+    ref = runtime!(:mish_tensor, [ref])
+    %BT{ref: ref, shape: shape, type: type}
+  end
+
+  @spec log_sigmoid(BT.t()) :: BT.t()
+  def log_sigmoid(%BT{ref: ref, shape: shape, type: type}) do
+    ref = runtime!(:log_sigmoid_tensor, [ref])
+    %BT{ref: ref, shape: shape, type: type}
+  end
+
+  @spec hard_tanh(BT.t(), number(), number()) :: BT.t()
+  def hard_tanh(%BT{ref: ref, shape: shape, type: type}, min_val \\ -1.0, max_val \\ 1.0) do
+    ref = runtime!(:hard_tanh_tensor, [ref, min_val * 1.0, max_val * 1.0])
+    %BT{ref: ref, shape: shape, type: type}
+  end
+
+  @spec threshold(BT.t(), number(), number()) :: BT.t()
+  def threshold(%BT{ref: ref, shape: shape, type: type}, threshold, value) do
+    ref = runtime!(:threshold_tensor, [ref, threshold * 1.0, value * 1.0])
+    %BT{ref: ref, shape: shape, type: type}
+  end
+
+  @spec rrelu(BT.t(), number(), number(), boolean()) :: BT.t()
+  def rrelu(
+        %BT{ref: ref, shape: shape, type: type},
+        lower \\ 0.125,
+        upper \\ 1.0 / 3.0,
+        training \\ false
+      ) do
+    ref = runtime!(:rrelu_tensor, [ref, lower * 1.0, upper * 1.0, training])
+    %BT{ref: ref, shape: shape, type: type}
+  end
+
+  @spec hypot(BT.t(), BT.t()) :: BT.t()
+  def hypot(%BT{ref: ref_a, shape: shape, type: type}, %BT{ref: ref_b}) do
+    ref = runtime!(:hypot_tensor, [ref_a, ref_b])
+    %BT{ref: ref, shape: shape, type: type}
+  end
+
+  @spec cosine_similarity(BT.t(), BT.t(), integer(), float()) :: BT.t()
+  def cosine_similarity(
+        %BT{ref: a, shape: shape, type: type},
+        %BT{ref: b},
+        dim \\ -1,
+        eps \\ 1.0e-8
+      ) do
+    ref = runtime!(:cosine_similarity, [a, b, dim, eps])
+
+    out_shape =
+      case shape do
+        [_] -> [1]
+        [r, _c] when dim in [1, -1] -> [r, 1]
+        [_, c] when dim == 0 -> [1, c]
+        _ -> shape
+      end
+
+    %BT{ref: ref, shape: out_shape, type: type}
+  end
+
+  @spec pairwise_distance(BT.t(), BT.t(), float(), float(), boolean()) :: BT.t()
+  def pairwise_distance(
+        %BT{ref: a, shape: shape, type: type},
+        %BT{ref: b},
+        p \\ 2.0,
+        eps \\ 1.0e-6,
+        keepdim \\ false
+      ) do
+    ref = runtime!(:pairwise_distance, [a, b, p, eps, keepdim])
+    out_shape = if keepdim, do: shape, else: [hd(shape)]
+    %BT{ref: ref, shape: out_shape, type: type}
+  end
+
+  @spec triplet_margin_loss(BT.t(), BT.t(), BT.t(), float(), float(), float()) :: BT.t()
+  def triplet_margin_loss(
+        %BT{ref: a, type: type},
+        %BT{ref: p},
+        %BT{ref: n},
+        margin \\ 1.0,
+        pnorm \\ 2.0,
+        eps \\ 1.0e-6
+      ) do
+    ref = runtime!(:triplet_margin_loss, [a, p, n, margin, pnorm, eps])
+    %BT{ref: ref, shape: [1], type: type}
+  end
+
   # ── Linear Algebra ───────────────────────────────────────────────
 
   @spec matmul(BT.t(), BT.t()) :: BT.t()

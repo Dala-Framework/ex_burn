@@ -53,7 +53,7 @@ defmodule ExBurn.BridgeCoverageTest do
     test "available_backends only lists detected backends" do
       backends = CubeclBridge.available_backends()
       assert is_list(backends)
-      assert Enum.all?(backends, &(&1 in [:cuda, :metal, :vulkan]))
+      assert Enum.all?(backends, &(&1 in [:cuda, :metal, :vulkan, :wgpu, :rocm]))
     end
 
     @tag :nif
@@ -61,7 +61,8 @@ defmodule ExBurn.BridgeCoverageTest do
       summary = CubeclBridge.device_summary()
       assert is_binary(summary)
 
-      if summary != "No GPU available" do
+      if summary != "No CubeCL runtime available" do
+        assert summary =~ "Runtime:"
         assert summary =~ "GPU Backends:"
         assert summary =~ "Max Workgroup Size:"
       end
@@ -73,7 +74,7 @@ defmodule ExBurn.BridgeCoverageTest do
     test "compile_kernel accepts known kernels and rejects unknown ones" do
       case CubeclBridge.kernels() do
         {:ok, [known | _]} ->
-          {:ok, ctx} = CubeclBridge.init(:metal)
+          {:ok, ctx} = CubeclBridge.init(:cpu)
 
           # Kernel names come from ExCubecl's fixed list — bounded and trusted.
           # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
@@ -91,7 +92,7 @@ defmodule ExBurn.BridgeCoverageTest do
   describe "buffer operations" do
     @tag :nif
     test "allocate_gpu returns an empty buffer of the requested shape" do
-      {:ok, ctx} = CubeclBridge.init(:metal)
+      {:ok, ctx} = CubeclBridge.init(:cpu)
 
       case CubeclBridge.allocate_gpu(ctx, [2, 2], :f32) do
         {:ok, buf} ->
@@ -107,7 +108,7 @@ defmodule ExBurn.BridgeCoverageTest do
 
     @tag :nif
     test "host_to_device/device_to_host round-trips an Nx tensor" do
-      {:ok, ctx} = CubeclBridge.init(:metal)
+      {:ok, ctx} = CubeclBridge.init(:cpu)
       tensor = Nx.tensor([1.0, 2.0, 3.0])
 
       case CubeclBridge.host_to_device(ctx, tensor) do
@@ -122,7 +123,7 @@ defmodule ExBurn.BridgeCoverageTest do
 
     @tag :nif
     test "buffer_read and buffer_read! fetch stored bytes" do
-      {:ok, ctx} = CubeclBridge.init(:metal)
+      {:ok, ctx} = CubeclBridge.init(:cpu)
       tensor = Nx.tensor([7.0, 8.0])
 
       with {:ok, buf} <- CubeclBridge.host_to_device(ctx, tensor) do
@@ -136,14 +137,14 @@ defmodule ExBurn.BridgeCoverageTest do
 
     @tag :nif
     test "synchronize, destroy are no-op ok" do
-      {:ok, ctx} = CubeclBridge.init(:metal)
+      {:ok, ctx} = CubeclBridge.init(:cpu)
       assert CubeclBridge.synchronize(ctx) == :ok
       assert CubeclBridge.destroy(ctx) == :ok
     end
 
     @tag :nif
     test "memory queries return integers" do
-      {:ok, ctx} = CubeclBridge.init(:metal)
+      {:ok, ctx} = CubeclBridge.init(:cpu)
       assert is_integer(CubeclBridge.memory_used(ctx))
       assert is_integer(CubeclBridge.memory_total(ctx))
 
@@ -153,13 +154,13 @@ defmodule ExBurn.BridgeCoverageTest do
 
     @tag :nif
     test "execute without inputs reports a clear error" do
-      {:ok, ctx} = CubeclBridge.init(:metal)
+      {:ok, ctx} = CubeclBridge.init(:cpu)
       assert {:error, "No input buffers provided"} = CubeclBridge.execute(ctx, :whatever, [])
     end
 
     @tag :nif
     test "execute with explicit output runs or reports kernel error" do
-      {:ok, ctx} = CubeclBridge.init(:metal)
+      {:ok, ctx} = CubeclBridge.init(:cpu)
 
       result =
         safe_call(

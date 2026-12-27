@@ -1,11 +1,7 @@
-use rustler::{Binary, ResourceArc};
-use std::borrow::Cow;
+use rustler::ResourceArc;
 
-use burn::prelude::ElementConversion;
-use burn::prelude::TensorData;
-use burn::tensor::Tensor;
 
-use crate::{device, B, BurnTensor, TensorResource, build_resource, make_tensor_from_bytes, tensor_to_bytes, wrap_tensor};
+use crate::{BurnTensor, TensorResource, wrap_tensor};
 // ── Linear Algebra ────────────────────────────────────────────────
 
 #[rustler::nif]
