@@ -27,6 +27,19 @@ defmodule ExBurn.BurnBridge do
   alias ExBurn.Error
   alias ExBurn.Runtime
 
+  # ExCubecl is an optional dependency — suppress undefined-module warnings
+  # and guard calls when it is not available.
+  @compile {:no_warn_undefined, ExCubecl}
+  defp cubecl_loaded?, do: Code.ensure_loaded?(ExCubecl)
+
+  defp ensure_cubecl!(op) do
+    if cubecl_loaded?() do
+      :ok
+    else
+      raise Error, op: op, reason: "ExCubecl is not available"
+    end
+  end
+
   defp runtime!(op, args), do: Runtime.execute!(op, args)
 
   # ── Tensor Creation ──────────────────────────────────────────────
@@ -84,6 +97,8 @@ defmodule ExBurn.BurnBridge do
   @doc "Creates a GPU buffer via ExCubecl from a list of values."
   @spec buffer(list(), [non_neg_integer()], atom()) :: ExCubecl.buffer_ref()
   def buffer(data, shape, type \\ :f32) do
+    ensure_cubecl!(:buffer)
+
     case ExCubecl.buffer(data, shape, type) do
       {:ok, buf} -> buf
       {:error, reason} -> raise Error, op: :buffer, reason: inspect(reason)
@@ -92,12 +107,15 @@ defmodule ExBurn.BurnBridge do
 
   @doc "Creates a GPU buffer via ExCubecl, raising on error."
   def buffer!(data, shape, type \\ :f32) do
+    ensure_cubecl!(:buffer!)
     ExCubecl.buffer!(data, shape, type)
   end
 
   @doc "Reads data from an ExCubecl buffer."
   @spec read_buffer(ExCubecl.buffer_ref()) :: binary()
   def read_buffer(buf) do
+    ensure_cubecl!(:read_buffer)
+
     case ExCubecl.read(buf) do
       {:ok, data} -> data
       {:error, reason} -> raise Error, op: :read_buffer, reason: inspect(reason)
@@ -107,6 +125,8 @@ defmodule ExBurn.BurnBridge do
   @doc "Returns the shape of an ExCubecl buffer."
   @spec buffer_shape(ExCubecl.buffer_ref()) :: [non_neg_integer()]
   def buffer_shape(buf) do
+    ensure_cubecl!(:buffer_shape)
+
     case ExCubecl.shape(buf) do
       {:ok, shape} -> shape
       {:error, reason} -> raise Error, op: :buffer_shape, reason: inspect(reason)
@@ -116,6 +136,8 @@ defmodule ExBurn.BurnBridge do
   @doc "Returns the byte size of an ExCubecl buffer."
   @spec buffer_size(ExCubecl.buffer_ref()) :: non_neg_integer()
   def buffer_size(buf) do
+    ensure_cubecl!(:buffer_size)
+
     case ExCubecl.size(buf) do
       {:ok, size} -> size
       {:error, reason} -> raise Error, op: :buffer_size, reason: inspect(reason)

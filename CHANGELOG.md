@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.1]
+
+### Fixed
+- Fixed optional-dependency compile warnings when `ex_burn` is compiled in projects without `ex_cubecl`/`axon`: guarded `ExBurn.BurnBridge` ExCubecl calls (clear unavailable error when missing) and removed Axon undefined-struct warnings in `ExBurn.Model` by using optional-safe struct matching.
+
 ## [0.7.0]
 
 ### Added

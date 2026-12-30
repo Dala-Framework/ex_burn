@@ -2,7 +2,7 @@ defmodule ExBurn.MixProject do
   use Mix.Project
 
   @app :ex_burn
-  @version "0.7.0"
+  @version "0.7.1"
   @github_url "https://github.com/ohhi-vn/ex_burn"
 
   def project do

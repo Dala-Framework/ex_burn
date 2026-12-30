@@ -38,6 +38,10 @@ defmodule ExBurn.Model do
   GPU kernel fusion.
   """
 
+  # Axon is an optional dependency — suppress undefined-module/struct warnings
+  # when compiling in environments where Axon is not installed.
+  @compile {:no_warn_undefined, [Axon, Axon.ModelState]}
+
   # Axon structs are referenced directly; the dialyzer PLT includes axon
   # (see :dialyzer config in mix.exs).
   @type t :: %__MODULE__{
@@ -93,12 +97,12 @@ defmodule ExBurn.Model do
   @spec compile(Axon.t() | Axon.ModelState.t(), keyword()) :: t()
   def compile(axon_model_or_graph, opts \\ [])
 
-  def compile(%Axon{} = axon_graph, opts) do
+  def compile(%{__struct__: Axon} = axon_graph, opts) do
     axon_model = compile_to_model_state(axon_graph, opts)
     compile(axon_model, Keyword.put(opts, :axon_graph, axon_graph))
   end
 
-  def compile(%Axon.ModelState{} = axon_model, opts) do
+  def compile(%{__struct__: Axon.ModelState} = axon_model, opts) do
     loss_fn = Keyword.get(opts, :loss, :cross_entropy)
     optimizer = Keyword.get(opts, :optimizer, :adam)
     learning_rate = Keyword.get(opts, :learning_rate, 0.001)
@@ -117,7 +121,7 @@ defmodule ExBurn.Model do
     # from a ModelState have no predict_fn until a graph is provided.
     predict_fn =
       case Keyword.get(opts, :axon_graph) do
-        %Axon{} = graph ->
+        %{__struct__: Axon} = graph ->
           {_init_fn, predict_fn} = Axon.build(graph)
           predict_fn
 
@@ -376,7 +380,7 @@ defmodule ExBurn.Model do
     A map with `:output_shape` and `:output_type` keys.
   """
   @spec forward_pattern(t()) :: %{output_shape: tuple() | nil, output_type: atom()}
-  def forward_pattern(%__MODULE__{axon_graph: %Axon{} = graph}) do
+  def forward_pattern(%__MODULE__{axon_graph: %{__struct__: Axon} = graph}) do
     # Trace the output shape/type through Axon itself (no data is executed).
     try do
       input = Nx.template(input_shape(graph), {:f, 32})
@@ -752,14 +756,14 @@ defmodule ExBurn.Model do
 
   # Compiles a %Axon{} graph into a ModelState using its init_fn with
   # a template matching the graph's input shape.
-  defp compile_to_model_state(%Axon{} = graph, _opts) do
+  defp compile_to_model_state(%{__struct__: Axon} = graph, _opts) do
     {init_fn, _} = Axon.build(graph)
     shape = input_shape(graph)
     template = Nx.template(shape, :f32)
     init_fn.(template, Axon.ModelState.empty())
   end
 
-  defp input_shape(%Axon{} = graph) do
+  defp input_shape(%{__struct__: Axon} = graph) do
     graph.nodes
     |> Map.values()
     |> Enum.find(&(&1.op == :input))
@@ -788,7 +792,7 @@ defmodule ExBurn.Model do
     end)
   end
 
-  defp initialize_params(%Axon.ModelState{} = model, _device) do
+  defp initialize_params(%{__struct__: Axon.ModelState} = model, _device) do
     # Axon.ModelState.data is a map of layer_name => %{param_name => tensor}
     # Flatten to a single map of "layer_name.param_name" => tensor
     params = flatten_model_state_data(model)
