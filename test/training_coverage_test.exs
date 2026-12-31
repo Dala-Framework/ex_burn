@@ -208,6 +208,7 @@ defmodule ExBurn.TrainingCoverageTest do
     @tag :nif
     test "from_nx wraps an ExBurn.Backend tensor without copying" do
       ref = make_ref()
+
       tensor = %Nx.Tensor{
         data: %ExBurn.Backend{ref: ref, shape: [2], type: :f32},
         shape: {2},
@@ -215,7 +216,8 @@ defmodule ExBurn.TrainingCoverageTest do
         names: [nil]
       }
 
-      assert {:ok, %ExBurn.Tensor{ref: ^ref, shape: [2], type: :f32}} = ExBurn.Tensor.from_nx(tensor)
+      assert {:ok, %ExBurn.Tensor{ref: ^ref, shape: [2], type: :f32}} =
+               ExBurn.Tensor.from_nx(tensor)
     end
 
     @tag :nif
@@ -261,7 +263,10 @@ defmodule ExBurn.TrainingCoverageTest do
     test "step/2 returns model unchanged for unknown optimizer state" do
       model = compiled()
       model = %{model | optimizer: :unknown, optimizer_state: %{type: :mystery}}
-      grads = Map.new(model.params, fn {k, v} -> {k, Nx.broadcast(Nx.tensor(0.0), Nx.shape(v))} end)
+
+      grads =
+        Map.new(model.params, fn {k, v} -> {k, Nx.broadcast(Nx.tensor(0.0), Nx.shape(v))} end)
+
       assert ExBurn.Training.Optimizer.step(model, grads) == model
     end
   end

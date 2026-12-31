@@ -114,3 +114,41 @@ jobs:
       - name: Run clippy
         working-directory: native/ex_burn_nif
         run: cargo clippy -- -D warnings
+
+  mobile-ios:
+    name: Mobile iOS (arm64 cross-compile)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Build iOS NIF
+        run: ./build.sh ios
+
+  mobile-android:
+    name: Mobile Android (arm64 cross-compile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Set up Android NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r27d
+          add-to-path: false
+
+      - name: Build Android NIF
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_API: "26"
+        run: ./build.sh android

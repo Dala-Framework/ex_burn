@@ -2,156 +2,152 @@
 
 ## Overview
 
-ExBurn compiles models for mobile deployment via Burn's CubeCL backend:
+ExBurn supports mobile inference deployment for:
 
-- **iOS**: Metal via CubeCL
-- **Android**: Vulkan via CubeCL
+- **iOS arm64** (`aarch64-apple-ios`) via Burn **Metal** backend
+- **Android arm64** (`aarch64-linux-android`) via Burn **Vulkan** backend
 
-The typical workflow is: train on a desktop GPU → save the model → load and run inference on mobile.
+The intended workflow is: train on desktop → save model → package/load the NIF on device → run inference.
 
-## Training and Saving on Desktop
+> NIF tensor storage is currently **f32-only**. `ExBurn.Model.quantize/2` rounds parameter values (f16/bf16) but does **not** reduce tensor storage or memory usage. See `ExBurn.Mobile.capabilities/0`.
 
-```elixir
-# Train on desktop (CUDA or Metal)
-model =
-  Axon.input("input", shape: {nil, 784})
-  |> Axon.dense(128, activation: :relu)
-  |> Axon.dropout(rate: 0.2)
-  |> Axon.dense(10)
-
-compiled = ExBurn.Model.compile(model,
-  loss: :cross_entropy,
-  optimizer: :adam,
-  learning_rate: 0.001
-)
-
-trained = ExBurn.Training.fit(compiled, {train_x, train_y},
-  epochs: 20,
-  batch_size: 64
-)
-
-# Save for deployment
-ExBurn.Model.save(trained, "model.bin")
-```
-
-## Loading and Inference on Mobile
+## Runtime Detection and Diagnostics
 
 ```elixir
-# Load the model on the mobile device
-{:ok, model} = ExBurn.Model.load(compiled, "model.bin")
+ExBurn.Mobile.platform()      # :ios | :android | :desktop | :other
+ExBurn.Mobile.arch()          # :aarch64 | ...
+ExBurn.Mobile.target_triple() # {:ok, "aarch64-apple-ios"}
+ExBurn.Mobile.mobile?()       # true on iOS/Android
 
-# Run inference
-{:ok, output} = ExBurn.Model.predict(model, input_tensor)
+ExBurn.Mobile.capabilities()
+# %{storage_dtypes: [:f32], reduced_precision_storage?: false, quantization: :value_rounding_only}
+
+ExBurn.Mobile.diagnostics()
+# platform/target/arch/nif_loaded?/nif_source/nif_path/nif_error/device_info/capabilities
 ```
 
-## Using ExBurn.Serving for Batched Inference
+### Target and NIF overrides
 
-For production inference with concurrent batching:
+Precedence (highest first):
 
-```elixir
-serving = ExBurn.Serving.build(model,
-  batch_size: 32,
-  batch_timeout: 50,
-  partitions: System.schedulers_online()
-)
+1. `EX_BURN_TARGET` / `config :ex_burn, :mobile_target` (canonical Rust target triple)
+2. Auto-detected runtime target
 
-output = Nx.Serving.run(serving, input_tensor)
-```
+For loading an app-bundled NIF:
 
-## Cross-Compilation
+- `EX_BURN_NIF_PATH` (env) or `config :ex_burn, :nif_path` (app config)
+
+Invalid or missing configured paths return a structured `ExBurn.Error` including the path and resolved target.
+
+## Build Prerequisites
 
 ### iOS (Metal)
 
-```bash
-# Add the iOS target
-rustup target add aarch64-apple-ios
-
-# Build the NIF for iOS
-cd native/ex_burn_nif
-cargo build --target aarch64-apple-ios --features metal --no-default-features --release
-```
+- macOS with Xcode/Apple SDK toolchain
+- Rust target: `rustup target add aarch64-apple-ios`
 
 ### Android (Vulkan)
 
-```bash
-# Add the Android target
-rustup target add aarch64-linux-android
+- Android NDK installed
+- Rust target: `rustup target add aarch64-linux-android`
+- `ANDROID_NDK_HOME` (or `ANDROID_NDK_ROOT`) set
+- Optional: `ANDROID_API` (default `26`)
 
-# Build the NIF for Android
-cd native/ex_burn_nif
-cargo build --target aarch64-linux-android --features vulkan --no-default-features --release
-```
+## Cross-Compilation
 
-### CPU-only Fallback
+Use the project build script (it performs preflight checks and prints the artifact path):
 
 ```bash
+# iOS arm64 (Metal)
+./build.sh ios
+
+# Android arm64 (Vulkan, NDK)
+export ANDROID_NDK_HOME=$HOME/Library/Android/sdk/ndk/<version>
+./build.sh android
+```
+
+Equivalent Cargo commands (features must include `autodiff`):
+
+```bash
+# iOS
 cd native/ex_burn_nif
-cargo build --no-default-features --release
+cargo rustc --release --target aarch64-apple-ios --no-default-features --features "metal,autodiff"
+
+# Android
+cargo rustc --release --target aarch64-linux-android --no-default-features --features "vulkan,autodiff"
 ```
 
-## Model Optimization for Mobile
+Android builds configure `-Wl,-z,max-page-size=16384` for 16 KB page-size compatibility (required by modern Android devices/Play requirements for native libs).
 
-### 1. Use f16 Precision
+## Packaging and Loading
 
-Halves memory usage with minimal accuracy loss on inference:
+### Precompiled NIF artifacts
+
+Release builds publish mobile artifacts named:
+
+`libex_burn_nif-v<VERSION>-nif-<NIF_VERSION>-<TARGET>.so.tar.gz`
+
+with checksum metadata. Precompiled loading verifies checksums before loading.
+
+### App-bundled/local NIF
+
+For embedded/mobile app packaging, bundle the compiled library and point ExBurn at it:
+
+```bash
+export EX_BURN_TARGET=aarch64-apple-ios
+export EX_BURN_NIF_PATH=/path/to/libex_burn_nif
+```
+
+`EX_BURN_NIF_PATH` may point to the library path with or without the platform extension.
+
+### Dev/test source builds
+
+In development/test, ExBurn can build the NIF from source (`mix compile` / Rustler) when no precompiled artifact is selected. In packaged mode, missing artifacts fail with an actionable `ExBurn.Error` that includes target and remediation.
+
+## Inference
 
 ```elixir
-# Quantize model parameters to f16
-quantized_model = ExBurn.Model.quantize(model, :f16)
+{:ok, model} = ExBurn.Model.load(compiled, "model.bin")
+{:ok, output} = ExBurn.Model.predict(model, input_tensor)
 ```
 
-### 2. Reduce Model Size
+## Mobile-Oriented Serving Defaults
 
-| Model Size | Feasibility on Mobile |
-|---|---|
-| < 1M params | ✅ Comfortable on all modern devices |
-| 1M – 10M params | ✅ Fine for inference, training may OOM |
-| 10M – 50M params | ⚠️ Inference only, may need quantization |
-| > 50M params | ❌ Not recommended for mobile |
-
-### 3. Use ExCubecl Pipelines
-
-Chain multiple GPU kernels without CPU round-trips:
+Use the opt-in `:mobile` option to select memory-conscious defaults (explicit options still win):
 
 ```elixir
-{:ok, pipeline} = ExBurn.CubeclBridge.pipeline()
-ExBurn.CubeclBridge.pipeline_add(pipeline, :dense, [input_buf, weight_buf, bias_buf], output_buf)
-ExBurn.CubeclBridge.pipeline_add(pipeline, :relu, [output_buf], output_buf)
-{:ok, _} = ExBurn.CubeclBridge.pipeline_run(pipeline)
+serving = ExBurn.Serving.build(model, mobile: true)
+# defaults: batch_size: 8, batch_timeout: 50, partitions: 1, padding: false
+
+serving = ExBurn.Serving.build(model, mobile: true, batch_size: 16, partitions: 2)
+# explicit options override mobile defaults
 ```
 
-### 4. Batch Inference
-
-Process multiple inputs together for better GPU utilization:
+## Quantization (Honest Semantics)
 
 ```elixir
-serving = ExBurn.Serving.build(model, batch_size: 16, batch_timeout: 100)
+quantized = ExBurn.Model.quantize(model, :f16)
 ```
 
-## Supported Operations
+- Rounds parameter values to f16/bf16 precision.
+- **Does not** change NIF tensor storage type (still f32).
+- **Does not** reduce memory usage.
+- Use for numerical experiments/value rounding only; verify accuracy.
 
-| Operation | iOS (Metal) | Android (Vulkan) | Notes |
-|---|---|---|---|
-| Dense / Linear | ✅ | ✅ | |
-| Conv2D | ✅ | ✅ | |
-| ReLU | ✅ | ✅ | |
-| Sigmoid | ✅ | ✅ | |
-| Softmax | ✅ | ✅ | |
-| Dropout | ✅ | ✅ | No-op during inference |
-| LayerNorm | ✅ | ✅ | |
-| MatMul | ✅ | ✅ | |
-| Transpose | ✅ | ✅ | |
-| Reshape | ✅ | ✅ | |
-| Concatenate | ✅ | ✅ | |
-| Slice | ✅ | ✅ | |
+## Device Smoke Test Checklist
 
-## Memory Considerations
+On a real device/emulator-integrated app build:
 
-- Burn's Autodiff backend is memory-intensive. **Training on mobile is only feasible for small models** (< 10M parameters).
-- **Inference is the primary use case** for mobile deployment.
-- Minimum recommended: 4GB RAM, A12+ chip (iOS) / Snapdragon 700+ (Android).
-- Use gradient accumulation (`:accumulate_gradients`) to reduce per-batch memory usage.
+1. Call `ExBurn.Mobile.diagnostics()` and confirm `target`, `nif_loaded?: true`, and expected backend.
+2. Run a small tensor op (`Nx.add(Nx.tensor([1.0]), Nx.tensor([2.0]))` or `ExBurn.Nif.zeros_tensor([2], :f32)`).
+3. Load a small saved model and run one prediction.
+4. If loading fails, inspect the structured `ExBurn.Error` reason/details (target, path, checksum/artifact hints).
 
-## Precompiled NIFs
+## Troubleshooting
 
-Precompiled NIF binaries are planned for future release via `rustler_precompiled`, which would eliminate the Rust toolchain requirement for end users. The NIF would automatically download the correct binary for the target platform.
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `NIF not loaded` / structured nif load error | wrong target/path or missing artifact | check `ExBurn.Mobile.diagnostics()`, set `EX_BURN_TARGET`/`EX_BURN_NIF_PATH` |
+| Android build fails before compile | missing NDK/target | install `aarch64-linux-android` target and set `ANDROID_NDK_HOME` |
+| iOS build fails before compile | missing Rust iOS target | `rustup target add aarch64-apple-ios` |
+| f16/bf16 tensor creation error | NIF storage is f32-only | keep tensors f32; use quantize only for value rounding |

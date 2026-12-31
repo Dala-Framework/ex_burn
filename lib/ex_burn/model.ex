@@ -36,6 +36,12 @@ defmodule ExBurn.Model do
   to execute the model on the GPU via Burn. Parameters are bound to the
   expression graph and compiled through the defn compiler for optimal
   GPU kernel fusion.
+
+  ## Precision and quantization
+
+  NIF tensor storage is f32-only. `quantize/2` rounds parameter values to
+  f16/bf16 precision for numerical simulation, but it does **not** reduce
+  stored tensor size or memory usage on the NIF. See `ExBurn.Mobile.capabilities/0`.
   """
 
   # Axon is an optional dependency — suppress undefined-module/struct warnings
@@ -506,11 +512,14 @@ defmodule ExBurn.Model do
     do: ExBurn.Model.Persistence.deserialize_params(binary)
 
   @doc """
-  Quantizes model parameters to a lower precision type.
+  Rounds model parameter values to `:f16` or `:bf16` precision.
 
-  Useful for reducing model size and speeding up inference on devices
-  with limited compute. Currently supports `:f16` (half precision) and
-  `:bf16` (brain float 16).
+  This is **value rounding only**: parameter tensors are converted to the
+  requested Nx precision, but the NIF still stores tensors as f32 and tensor
+  memory usage is not reduced. `ExBurn.Mobile.capabilities/0` reports
+  `reduced_precision_storage?: false` and `quantization: :value_rounding_only`.
+  Direct creation of f16/bf16 tensors at the NIF boundary raises a structured
+  `ExBurn.Error`.
 
   ## Parameters
 
@@ -519,7 +528,7 @@ defmodule ExBurn.Model do
 
   ## Returns
 
-    A new `ExBurn.Model` struct with quantized parameters.
+    A new `ExBurn.Model` struct with value-rounded parameters.
 
   ## Examples
 

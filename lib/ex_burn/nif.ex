@@ -6,15 +6,85 @@ defmodule ExBurn.Nif do
   prefer `ExBurn.Runtime` / `ExBurn.NifHelper` / `ExBurn.BurnBridge` so the
   runtime can be selected or substituted.
 
-  The Rust side returns bare values for these operations. Fallible operations
-  raise on failure (matching the pre-0.22 behaviour).
+  ## Loading and packaging
+
+  NIF loading is resolved at runtime by `ExBurn.Nif.Loader`.
+
+  Precedence:
+  - `EX_BURN_NIF_PATH` (or `config :ex_burn, :nif_path`) loads an app-bundled
+    local library path.
+  - `EX_BURN_TARGET` (or `config :ex_burn, :mobile_target`) overrides the
+    resolved target triple used for precompiled artifact selection/diagnostics.
+  - In dev/test (or when `EX_BURN_BUILD_FROM_SOURCE=1` / `config :ex_burn,
+    :nif_mode, :build`) the local source build in `priv/native` is used.
+  - In packaged mode, a matching precompiled artifact is required; checksum
+    manifests (`checksum-Elixir.ExBurn.Nif.exs`) are verified before loading.
+
+  Load failures are recorded for `ExBurn.Mobile.diagnostics/0` and surfaced as
+  structured `ExBurn.Error` values when NIF functions are called.
   """
 
-  use Rustler,
-    otp_app: :ex_burn,
-    crate: :ex_burn_nif
+  alias ExBurn.Nif.Loader
+
+  @on_load :__on_load__
+
+  # Compile the native crate in dev/test/source-build workflows.
+  # Skip compile when explicitly requested for precompiled-only packaging.
+  otp_app = :ex_burn
+  env = Application.compile_env(otp_app, __MODULE__, [])
+
+  features =
+    case System.get_env("RUSTLER_NIF_CARGO_FEATURES") || System.get_env("EX_BURN_CARGO_FEATURES") do
+      nil -> nil
+      "" -> nil
+      value -> value |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
+    end
+
+  compile_opts =
+    [otp_app: otp_app, crate: :ex_burn_nif]
+    |> then(fn opts -> if features, do: Keyword.put(opts, :features, features), else: opts end)
+
+  skip_compile? =
+    System.get_env("EX_BURN_SKIP_NIF_COMPILE") in ["1", "true"] or
+      Keyword.get(env, :skip_compilation?) == true or
+      Application.compile_env(otp_app, :nif_mode) == :precompiled
+
+  unless skip_compile? do
+    config = Rustler.Compiler.compile_crate(otp_app, env, compile_opts)
+
+    for resource <- config.external_resources do
+      @external_resource resource
+    end
+  end
 
   @compile {:no_warn_undefined, __MODULE__}
+
+  @doc false
+  def __on_load__ do
+    case Loader.load_plan() do
+      {:ok, path, meta} ->
+        case :erlang.load_nif(String.to_charlist(path), 0) do
+          :ok ->
+            Loader.put_status(Map.merge(meta, %{loaded?: true, error: nil}))
+            :ok
+
+          {:error, {:reload, _}} ->
+            Loader.put_status(Map.merge(meta, %{loaded?: true, error: nil}))
+            :ok
+
+          {:error, {reason, text}} ->
+            message = "#{inspect(reason)}: #{to_charlist(text)}"
+            Loader.put_status(Map.merge(meta, %{loaded?: false, error: message}))
+            {:error, to_charlist(message)}
+        end
+
+      {:error, reason} ->
+        {:error, to_charlist(Loader.load_error_message(nil, reason))}
+    end
+  end
+
+  @doc false
+  def __load_status__, do: Loader.status()
 
   # The Rust layer currently stores f32 data only. Reject other dtypes
   # *before* crossing the NIF boundary so users get a structured
@@ -76,6 +146,31 @@ defmodule ExBurn.Nif do
   rescue
     e in ExBurn.Error ->
       reraise %{e | op: e.op || op, details: e.details || details}, __STACKTRACE__
+
+    e in ErlangError ->
+      case e.original do
+        :nif_not_loaded ->
+          status = Loader.status()
+          reason = status[:error] || status["error"] || "NIF is not loaded"
+
+          reraise ExBurn.Error,
+                  [
+                    op: op,
+                    reason: reason,
+                    details:
+                      Map.merge(details, %{
+                        target: status[:target] || status["target"],
+                        nif_source: status[:source] || status["source"],
+                        nif_path: status[:path] || status["path"]
+                      })
+                  ],
+                  __STACKTRACE__
+
+        _ ->
+          reraise ExBurn.Error,
+                  [op: op, reason: Exception.message(e), details: details],
+                  __STACKTRACE__
+      end
 
     e ->
       reraise ExBurn.Error,

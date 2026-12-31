@@ -116,7 +116,12 @@ defmodule ExBurn.RuntimeTest do
     end
 
     test "wraps invalid runtime responses" do
-      assert {:error, %ExBurn.Error{op: :weird, reason: {:invalid_runtime_response, InvalidResponseRuntime, :wat}, details: details}} =
+      assert {:error,
+              %ExBurn.Error{
+                op: :weird,
+                reason: {:invalid_runtime_response, InvalidResponseRuntime, :wat},
+                details: details
+              }} =
                ExBurn.Runtime.execute(:weird, [], runtime: InvalidResponseRuntime)
 
       assert details.runtime == InvalidResponseRuntime
@@ -201,7 +206,12 @@ defmodule ExBurn.RuntimeTest do
     @tag :nif
     test "returns errors for invalid conv2d/random_uniform args" do
       assert {:error, reason} =
-               ExBurn.Runtime.BurnNif.handle(:conv2d_tensor, [make_ref(), make_ref(), [1, 1], :valid])
+               ExBurn.Runtime.BurnNif.handle(:conv2d_tensor, [
+                 make_ref(),
+                 make_ref(),
+                 [1, 1],
+                 :valid
+               ])
 
       assert reason != nil
 

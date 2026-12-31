@@ -326,7 +326,9 @@ defmodule ExBurn.TrainingLRScheduleTest do
 
   describe "apply/4" do
     test "unknown schedule leaves model unchanged" do
-      compiled = ExBurn.Model.compile(simple_model(), loss: :mse, optimizer: :sgd, learning_rate: 0.1)
+      compiled =
+        ExBurn.Model.compile(simple_model(), loss: :mse, optimizer: :sgd, learning_rate: 0.1)
+
       assert ExBurn.Training.Schedule.apply(compiled, :unknown, 2, 10) == compiled
     end
   end

@@ -24,6 +24,14 @@ defmodule ExBurn.Serving do
     * `:batch_timeout` — Max milliseconds to wait for a full batch (default: 50)
     * `:partitions` — Number of serving partitions (default: scheduler count)
     * `:padding` — Whether to pad batches to full size (default: false)
+    * `:mobile` — Use memory-conscious mobile defaults: `batch_size: 8`,
+      `batch_timeout: 50`, `partitions: 1`, `padding: false` (default: false).
+      Explicit options override these defaults.
+
+  ## Precision note
+
+  NIF tensor storage is f32-only; `ExBurn.Model.quantize/2` rounds parameter
+  values but does not reduce serving memory usage.
   """
 
   alias ExBurn.Model
@@ -49,20 +57,22 @@ defmodule ExBurn.Serving do
   """
   @spec new(model(), keyword()) :: t()
   def new(%Model{} = model, opts \\ []) do
+    resolved = resolved_opts(opts)
+
     serving =
       if Keyword.get(opts, :lazy?, false) do
         nil
       else
-        build(model, opts)
+        build(model, resolved)
       end
 
     %__MODULE__{
       model: model,
       serving: serving,
-      batch_size: Keyword.get(opts, :batch_size, 32),
-      batch_timeout: Keyword.get(opts, :batch_timeout, 50),
-      partitions: Keyword.get(opts, :partitions, System.schedulers_online()),
-      padding: Keyword.get(opts, :padding, false)
+      batch_size: Keyword.fetch!(resolved, :batch_size),
+      batch_timeout: Keyword.fetch!(resolved, :batch_timeout),
+      partitions: Keyword.fetch!(resolved, :partitions),
+      padding: Keyword.fetch!(resolved, :padding)
     }
   end
 
@@ -84,17 +94,16 @@ defmodule ExBurn.Serving do
       # Run inference
       output = Nx.Serving.run(serving, input)
   """
-  @spec build(model(), keyword()) :: Nx.Serving.t()
+  @dialyzer {:nowarn_function, build: 2}
+  @spec build(ExBurn.Model.t(), keyword()) :: Nx.Serving.t()
   def build(%Model{} = model, opts \\ []) do
-    batch_size = Keyword.get(opts, :batch_size, 32)
-    batch_timeout = Keyword.get(opts, :batch_timeout, 50)
-    partitions = Keyword.get(opts, :partitions, System.schedulers_online())
+    resolved = resolved_opts(opts)
 
     Nx.Serving.new(
       ExBurn.Serving.Server,
-      {model, partitions},
-      batch_size: batch_size,
-      batch_timeout: batch_timeout
+      {model, Keyword.fetch!(resolved, :partitions)},
+      batch_size: Keyword.fetch!(resolved, :batch_size),
+      batch_timeout: Keyword.fetch!(resolved, :batch_timeout)
     )
   end
 
@@ -104,8 +113,8 @@ defmodule ExBurn.Serving do
   This is a convenience wrapper around `Nx.Serving.run/2`.
   """
   @spec run(t(), Nx.Tensor.t()) :: Nx.Tensor.t()
-  def run(%__MODULE__{serving: nil, model: model}, input) do
-    input |> then(&Nx.Serving.run(build(model), &1))
+  def run(%__MODULE__{serving: nil, model: model} = wrapper, input) do
+    input |> then(&Nx.Serving.run(build(model, serving_opts(wrapper)), &1))
   end
 
   def run(%__MODULE__{serving: serving}, input) when not is_nil(serving) do
@@ -150,6 +159,25 @@ defmodule ExBurn.Serving do
   def with_timeout(%__MODULE__{serving: serving} = wrapper, timeout)
       when not is_nil(serving) do
     %{wrapper | batch_timeout: timeout, serving: build(wrapper.model, serving_opts(wrapper))}
+  end
+
+  defp resolved_opts(opts) do
+    defaults =
+      if Keyword.get(opts, :mobile, false) do
+        ExBurn.Mobile.serving_options()
+      else
+        [
+          batch_size: 32,
+          batch_timeout: 50,
+          partitions: System.schedulers_online(),
+          padding: false
+        ]
+      end
+
+    Keyword.merge(
+      defaults,
+      Keyword.take(opts, [:batch_size, :batch_timeout, :partitions, :padding])
+    )
   end
 
   defp serving_opts(%__MODULE__{} = wrapper) do

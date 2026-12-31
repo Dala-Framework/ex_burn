@@ -261,14 +261,15 @@ ExBurn.Training.fit(model, data,
 ### On Desktop (CUDA/Metal)
 
 ```elixir
-# Use f16 for 2x memory reduction
-# (convert parameters to f16 before training)
+# f16 value rounding (note: ExBurn NIF storage is currently f32-only;
+# this does not reduce tensor memory usage)
+quantized = ExBurn.Model.quantize(model, :f16)
 
 # Use gradient accumulation to reduce per-batch memory
 accumulate_gradients: 4
 ```
 
-### On Mobile (iOS/Android)
+### On Mobile (iOS/Android arm64)
 
 ```elixir
 # Keep models small (< 10M params)
@@ -284,7 +285,7 @@ ExBurn.Tensor.free(intermediate_tensor)
 1. **Reduce batch size** — the single biggest lever
 2. **Use gradient accumulation** — same effective batch, less memory
 3. **Free tensors explicitly** — don't wait for GC
-4. **Use f16 precision** — halves memory for tensors
+4. **Use smaller batches / mobile serving defaults** — NIF storage is f32-only (quantization rounds values but does not reduce tensor memory)
 5. **Avoid storing all intermediate activations** — use `:accumulate_gradients` to reduce peak memory
 
 ## Common Problems and Solutions

@@ -13,12 +13,12 @@ name = "ex_burn_nif"
 crate-type = ["cdylib"]
 
 [features]
-default = ["ndarray","autodiff"]
+default = ["ndarray", "autodiff"]
 ndarray = ["burn/ndarray", "burn-ndarray"]
-cuda = ["burn/cuda", "burn-cubecl"]
-metal = ["burn/metal", "burn-cubecl"]
-vulkan = ["burn/vulkan", "burn-cubecl"]
-wgpu = ["burn/wgpu", "burn-cubecl"]
+cuda = ["burn/cuda", "burn-cubecl", "autodiff"]
+metal = ["burn/metal", "burn-cubecl", "autodiff"]
+vulkan = ["burn/vulkan", "burn-cubecl", "autodiff"]
+wgpu = ["burn/wgpu", "burn-cubecl", "autodiff"]
 autodiff = ["burn/autodiff"]
 
 [dependencies]

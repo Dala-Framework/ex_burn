@@ -2,7 +2,7 @@ defmodule ExBurn.MixProject do
   use Mix.Project
 
   @app :ex_burn
-  @version "0.7.1"
+  @version "0.8.0"
   @github_url "https://github.com/ohhi-vn/ex_burn"
 
   def project do
@@ -67,6 +67,8 @@ defmodule ExBurn.MixProject do
       {:nx, "~> 1.1"},
       # Rust NIF integration
       {:rustler, "~> 0.37.0", runtime: false},
+      # Precompiled NIF packaging/checksum support
+      {:rustler_precompiled, "~> 0.8.4"},
       # Neural network library
       {:axon, "~> 0.8", optional: true},
       # Classical ML algorithms

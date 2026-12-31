@@ -920,10 +920,12 @@ ExBurn.Model.export(model, "model.json", format: :json)
 Reduce model size for deployment:
 
 ```elixir
-# Convert to half precision (f16) — 2x smaller
+# Round values to half precision (f16) for numerical experiments.
+# Note: ExBurn NIF tensor storage is currently f32-only, so this does
+# not reduce model memory usage.
 quantized = ExBurn.Model.quantize(trained_model, :f16)
 
-# Or brain float 16 (bf16) — better range than f16
+# Or brain float 16 (bf16) value rounding
 quantized = ExBurn.Model.quantize(trained_model, :bf16)
 ```
 

@@ -263,6 +263,6 @@ raise ExBurn.Error,
 1. **Minimize NIF round-trips**: Each NIF call has overhead. Use `BurnBridge` for multi-op sequences instead of individual Nx calls.
 2. **Batch conversions**: Convert multiple tensors at once when possible.
 3. **Shape caching**: Shapes are tracked on the Elixir side — no NIF call needed to check shape.
-4. **f16 on mobile**: Use `ExBurn.Model.quantize(model, :f16)` for 2x memory reduction on mobile GPUs.
+4. **Mobile inference**: Use `ExBurn.Serving.build(model, mobile: true)` for memory-conscious defaults. Note: NIF tensor storage is f32-only; `quantize/2` rounds values but does not reduce tensor memory.
 5. **Use ExCubecl pipelines**: Chain multiple GPU kernels without CPU round-trips.
 6. **Gradient accumulation**: Use `:accumulate_gradients` to simulate larger batch sizes without increasing memory usage.

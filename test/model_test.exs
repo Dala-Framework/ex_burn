@@ -265,6 +265,29 @@ defmodule ExBurn.ModelTest do
       quantized = ExBurn.Model.quantize(compiled, :bf16)
       assert quantized.params != nil
     end
+
+    test "quantized model remains usable for inference and reports value rounding only" do
+      model =
+        Axon.input("input", shape: {nil, 5})
+        |> Axon.dense(3)
+        |> axon_model()
+
+      compiled = ExBurn.Model.compile(model)
+      quantized = ExBurn.Model.quantize(compiled, :f16)
+
+      assert {:ok, output} =
+               ExBurn.Model.predict(quantized, Nx.tensor([[1.0, 2.0, 3.0, 4.0, 5.0]]))
+
+      assert Nx.shape(output) == {1, 3}
+
+      capabilities = ExBurn.Mobile.capabilities()
+      assert capabilities.reduced_precision_storage? == false
+      assert capabilities.storage_dtypes == [:f32]
+
+      assert_raise ExBurn.Error, ~r/dtype "f16" is not supported/, fn ->
+        ExBurn.Nif.zeros_tensor([2], "f16")
+      end
+    end
   end
 
   describe "clone/1" do

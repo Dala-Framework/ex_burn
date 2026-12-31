@@ -88,6 +88,7 @@ Planned/partial: full dtype preservation, autodiff gradients (current default is
 ## Limitations
 
 - **f32 storage:** NIF stores tensors as `f32`. Non-f32 values are converted at the Nx backend boundary; direct tensor APIs may raise for unsupported dtypes.
+- **Mobile (iOS/Android arm64):** runtime detection/diagnostics via `ExBurn.Mobile`, mobile cross-compilation build paths, and precompiled/app-bundled NIF loading support.
 - **Gradients:** training uses numerical gradients (`:numerical` / `:numerical_batch`), not Burn autodiff yet.
 - **Global backend mutation:** `Training.fit/3` does not change the global Nx backend by default (`set_default_backend?: true` to opt in).
 - **Direct NIF calls:** `ExBurn.BurnBridge`/`ExBurn.Nif` have stricter shape/rank constraints than the Nx backend (e.g. 2-D matmul/transpose fast path, scalar pow exponent). Prefer Nx backend unless you need raw NIF ops.

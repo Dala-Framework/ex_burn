@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0] - 2026-12-31
+
+### Added
+- **Mobile runtime API**: added `ExBurn.Mobile` for runtime platform/architecture detection, canonical target-triple resolution with `EX_BURN_TARGET` / `config :ex_burn, :mobile_target` overrides, precision/storage capability reporting, and diagnostics (NIF load status/source/path/error + device info).
+- **Mobile serving defaults**: added opt-in `ExBurn.Serving` `:mobile` option (single partition, smaller batch, no padding) while preserving explicit-option precedence and existing default behavior.
+- **Mobile NIF packaging/loading**: added NIF loader resolution with local-path overrides (`EX_BURN_NIF_PATH` / `config :ex_burn, :nif_path`), precompiled artifact/checksum verification hooks, dev source-build fallback, and actionable structured load errors.
+- **Mobile build tooling**: added `build.sh` `ios`/`android` cross-compilation modes (preflight checks, Android NDK/16 KB page-size link config) and made `metal`/`vulkan` Cargo features include `autodiff`.
+- **CI/release workflows**: added mobile iOS/Android compile-check CI jobs and a release workflow for mobile NIF artifact packaging/upload.
+
+### Changed
+- Clarified quantization semantics: `ExBurn.Model.quantize/2` rounds parameter values only; NIF tensor storage remains f32 and no memory reduction is reported/claimed.
+- Updated mobile deployment and related docs to match implemented APIs, commands, and precision limits.
+
 ## [0.7.1]
 
 ### Fixed

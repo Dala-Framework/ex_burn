@@ -34,6 +34,7 @@ defmodule ExBurn do
   - `ExBurn.Model`   — Model definition and training orchestration
   - `ExBurn.Training` — Training loop implementation
   - `ExBurn.Serving` — Nx.Serving integration for batched concurrent inference
+  - `ExBurn.Mobile`  — Mobile platform/target detection, capabilities, diagnostics
   """
 
   @doc "Returns the current version of ExBurn."

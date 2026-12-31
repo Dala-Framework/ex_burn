@@ -29,6 +29,26 @@ defmodule ExBurn.ServingEdgeCaseTest do
       serving = ExBurn.Serving.new(model, partitions: 2)
       assert serving.partitions == 2
     end
+
+    test "mobile option applies memory-conscious defaults" do
+      model = ExBurn.Model.new()
+      serving = ExBurn.Serving.new(model, mobile: true)
+
+      assert serving.batch_size == 8
+      assert serving.batch_timeout == 50
+      assert serving.partitions == 1
+      assert serving.padding == false
+    end
+
+    test "explicit options override mobile defaults" do
+      model = ExBurn.Model.new()
+      serving = ExBurn.Serving.new(model, mobile: true, batch_size: 16, partitions: 2)
+
+      assert serving.batch_size == 16
+      assert serving.partitions == 2
+      assert serving.batch_timeout == 50
+      assert serving.padding == false
+    end
   end
 
   describe "build/2" do
@@ -69,6 +89,17 @@ defmodule ExBurn.ServingEdgeCaseTest do
       assert updated.partitions == serving.partitions
       assert updated.padding == serving.padding
     end
+
+    test "preserves resolved mobile values on rebuild" do
+      model = ExBurn.Model.new()
+      serving = ExBurn.Serving.new(model, mobile: true)
+      updated = ExBurn.Serving.with_batch_size(serving, 16)
+
+      assert updated.batch_size == 16
+      assert updated.partitions == 1
+      assert updated.batch_timeout == 50
+      assert updated.padding == false
+    end
   end
 
   describe "with_timeout/2" do
@@ -81,6 +112,16 @@ defmodule ExBurn.ServingEdgeCaseTest do
       assert updated.batch_size == serving.batch_size
       assert updated.partitions == serving.partitions
       assert updated.padding == serving.padding
+    end
+
+    test "preserves resolved mobile values on rebuild" do
+      model = ExBurn.Model.new()
+      serving = ExBurn.Serving.new(model, mobile: true)
+      updated = ExBurn.Serving.with_timeout(serving, 200)
+
+      assert updated.batch_timeout == 200
+      assert updated.batch_size == 8
+      assert updated.partitions == 1
     end
   end
 end
